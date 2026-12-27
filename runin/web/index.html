@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>runin · Training</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script src="/assets/comparison.js" defer></script>
+  <script src="/assets/form.js" defer></script>
+  <script src="/assets/sessions.js" defer></script>
+  <script src="/assets/dashboard.js" defer></script>
+</head>
+<body>
+<div id="runin">
+  <nav aria-label="Dashboard">
+    <strong>↗ runin</strong>
+    <div id="tabs"></div>
+    <div class="period" aria-label="Time range" role="group"></div>
+  </nav>
+  <aside><span id="coverage">Reading local data…</span>
+    <span id="sync-status" role="status"></span>
+    <button id="sync" hidden>Sync now</button>
+  </aside>
+  <main aria-live="polite"></main>
+</div>
+</body>
+</html>

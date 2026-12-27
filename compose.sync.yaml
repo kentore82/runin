@@ -1,0 +1,10 @@
+services:
+  runin:
+    restart: unless-stopped
+    volumes:
+      - type: bind
+        source: ./.env
+        target: /run/secrets/garmin
+        read_only: true
+        bind:
+          create_host_path: false

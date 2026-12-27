@@ -1,0 +1,238 @@
+
+#runin{--ink:light-dark(#152e33,#e2f2ee);--paper:light-dark(#fff,#17282c);--bg:light-dark(#eff4f3,#101c20);--line:light-dark(#dbe5e3,#35494c);--sea:light-dark(#00776d,#5de0cb);--rust:light-dark(#b65b1a,#ffad68);font:14px/1.5 system-ui;color:var(--ink);background:var(--bg);font-variant-numeric:tabular-nums;border-radius:16px;overflow:hidden}
+#runin nav,#runin .row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#runin nav{background:var(--paper);padding:14px 3%;border-bottom:1px solid var(--line)}
+#runin strong{font:bold italic 25px system-ui;letter-spacing:-1px;margin-right:3%;color:var(--sea)}
+#runin button{background:transparent;color:inherit;border:0;font:inherit;padding:9px;cursor:pointer;border-radius:8px}
+#runin button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#runin main{padding:3%}
+#runin h2{font:650 24px system-ui;letter-spacing:-.8px;margin:0}
+#runin section{margin-top:14px;padding:18px;background:var(--paper);border-radius:12px;border:1px solid var(--line)}
+#runin small{font-size:12px;opacity:.82}
+#runin .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:14px}
+#runin big{display:block;font:600 24px system-ui;letter-spacing:-.7px}
+#runin .row{justify-content:space-between}
+#runin .bar{display:flex;gap:2px;height:16px;margin:14px 0}
+#runin .entry{padding:10px 0;border-top:1px solid var(--line);margin-top:10px}
+#runin .sea{color:var(--sea)}
+#runin .rust{color:var(--rust)}
+#runin svg{display:block;width:100%;margin:10px 0}
+#runin .trend{display:grid;grid-template-columns:155px 1fr;align-items:center}
+#runin .plot{margin:0 7px 0 36px;min-width:0}
+#runin .plot svg{overflow:visible;cursor:crosshair;touch-action:pan-y;margin:6px 0}
+#runin .health label{display:flex;align-items:center;gap:16px;margin-top:12px}
+#runin input{flex:1;min-width:0;accent-color:var(--sea)}
+@media(max-width:600px){
+#runin nav{gap:2px;font-size:13px}
+#runin strong{width:100%}
+#runin .trend{display:block}
+#runin .trend>div:first-child{display:flex;align-items:center;justify-content:space-between}
+#runin .trend big{font-size:20px}
+}
+#runin select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px}
+#runin .period{margin-left:auto;display:flex;background:var(--bg);border-radius:10px;padding:3px}
+#runin .period button{padding:6px 12px}
+@media(max-width:680px){#runin .period{width:100%;margin-top:8px}#runin .period button{flex:auto}}
+#runin .race summary{display:flex;gap:10px;align-items:center}
+#runin .race summary::before{content:'▸';color:var(--sea)}
+#runin .race[open] summary::before{content:'▾'}
+#runin .race summary .row{flex:1}
+#runin .race summary .row>span:last-child{margin-left:auto;text-align:right}
+#runin .race table{width:100%;border-spacing:0;font-size:13px;text-align:right}
+#runin .race caption{text-align:left;padding:12px 0}
+#runin .race :is(th,td){padding:7px;border-bottom:1px solid var(--line);white-space:nowrap}
+#runin .race thead th{position:sticky;top:0;background:var(--bg)}
+#runin .race tr>:first-child{text-align:left}
+#runin summary{cursor:pointer}
+:root{color-scheme:light dark}
+*{box-sizing:border-box}
+body{max-width:1060px;margin:24px auto;padding:0 14px;background:light-dark(#f9fbfa,#0b1519)}
+#runin{border:1px solid var(--line)}
+#runin nav{gap:10px}
+#runin #tabs{display:flex;gap:4px}
+#runin aside{padding:10px 3%;background:var(--paper);border-bottom:1px solid var(--line);font-size:12px}
+#runin aside:before{content:"";display:inline-block;background:var(--rust);width:7px;height:7px;border-radius:50%;margin-right:8px}
+#runin main{min-height:440px}
+#runin h3{font-size:16px;margin:0}
+#runin .subtitle{margin:4px 0 0}
+#runin section{box-shadow:0 2px 5px #1231}
+#runin .stats{grid-template-columns:repeat(6,1fr)}
+#runin .stat{padding:4px 0}
+#runin .stat big{margin:5px 0}
+#runin .bar{height:21px;border-radius:5px;overflow:hidden}
+#runin .zones{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}
+#runin .swatch{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+#runin .pill{background:var(--bg);padding:3px 7px;border-radius:6px;font-size:12px}
+#runin .range{font-size:12px;display:flex;justify-content:space-between;margin:0 8px 0 196px}
+#runin .plot{margin-left:42px}
+#runin .trend{padding-bottom:0}
+#runin .trend big{font-size:21px}
+#runin .empty{padding:32px 4px;text-align:center}
+#runin button:hover{box-shadow:inset 0 0 0 1px var(--sea)}
+#runin select{max-width:100%}
+#runin label{display:block;max-width:100%}
+#runin .detail{overflow:auto;max-height:400px}
+#tooltip{position:fixed;pointer-events:none;background:var(--ink);color:var(--paper);padding:7px 12px;border-radius:7px;box-shadow:0 3px 15px #0002;font-size:12px;z-index:5}
+#runin .chart-controls{display:flex;align-items:center;gap:12px;margin:18px 0 0}
+@media(max-width:880px){
+ #runin .stats{grid-template-columns:repeat(3,1fr)}
+ #runin .period{width:100%;margin-top:5px}
+ #runin .period button{flex:auto}
+}
+@media(max-width:600px){
+ body{margin:0;padding:0}
+ #runin{border-radius:0}
+ #runin section{padding:14px}
+ #runin nav{gap:4px}
+ #runin .range{margin-left:40px}
+ #runin .stat big,#runin .zones big{font-size:19px}
+ #runin button{padding:8px}
+ #runin .grid{gap:8px}
+ #runin .stats{grid-template-columns:repeat(2,1fr)}
+ #runin #tabs{justify-content:space-between;width:100%}
+}
+#runin #sync{color:var(--sea);font-weight:650;padding:4px 9px;border:1px solid var(--line);margin-left:8px}
+#runin #sync:disabled{cursor:wait;opacity:.6}
+#runin .finder{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+#runin .finder #title-search{flex:1 1 220px;margin:0}
+#runin .sessions input{flex:none;width:17px;height:17px}
+#runin .picker .finder label{font-size:18px}
+#runin .dates{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
+#runin .dates label{display:flex;align-items:center;gap:8px}
+#runin .picker [hidden]{display:none}
+#runin .sessions.search-results:not([hidden]){grid-template-columns:1fr;max-height:360px;overflow:auto}
+#runin .search-results label{align-items:center;gap:12px;padding:10px 12px;font-size:14px}
+#runin .search-results b{flex:1;min-width:0;overflow-wrap:anywhere}
+#runin .sessions p{grid-column:1/-1}
+#runin .compare i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+#runin .switch{padding:3px;background:var(--bg);border-radius:10px}
+#runin .switch button,#runin .compare button{padding:6px 9px;font-size:13px}
+#runin #title-search,#runin #scrub{width:100%;margin:8px 0;box-sizing:border-box}
+#runin .weeks{margin:12px 0;max-width:660px}
+#runin .month-row{display:grid;grid-template-columns:3em repeat(5,minmax(0,1fr));align-items:center;gap:5px;margin:4px 0}
+#runin .month-row strong{font:bold 13px system-ui;letter-spacing:normal}
+#runin .weeks button{border:1px solid var(--line);border-radius:24px;display:flex;justify-content:center;align-items:center;gap:6px;padding:4px 0;min-height:30px}
+#runin .weeks button:disabled{opacity:.38;cursor:default}
+@media(max-width:600px){
+#runin .weeks button{flex-direction:column;gap:0;min-height:44px}
+#runin .weeks button span{font-size:10px;padding:0 2px}
+}
+#runin .weeks button[aria-expanded=true]{background:var(--sea);color:var(--paper);border-color:var(--sea)}
+#runin .weeks span{background:var(--bg);color:var(--ink);padding:1px 7px;border-radius:14px;font-size:12px}
+#runin .sessions:not([hidden]){display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:16px 0}
+#runin .weekday{border-top:2px solid var(--line);padding:9px 0}
+#runin .weekday>div{margin-bottom:7px}
+#runin .sessions label{display:flex;align-items:flex-start;gap:5px;padding:9px 5px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}
+#runin .sessions input{margin:2px 0}
+#runin .sessions label:has(:checked){border-color:var(--sea)}
+#runin .sessions label:hover,#runin .sessions label:has(:checked){background:var(--bg)}
+#runin #title-search{font:inherit;background:var(--bg);border:1px solid var(--line);color:inherit;padding:10px;border-radius:8px}
+#runin .legend{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0}
+#runin .legend button{background:var(--bg);text-align:left}
+#runin .sessions span{overflow-wrap:anywhere}
+#runin .canvas{margin:0 35px}
+#runin .trace{overflow:visible;touch-action:pan-y;cursor:crosshair;fill:currentColor;font-size:11px;margin:0}
+#runin #readings{padding:10px;background:var(--bg);border-radius:10px;overflow:auto;margin:4px 0 10px}
+#runin #readings table{width:100%;font-size:13px;text-align:right;white-space:nowrap}
+#runin #readings th{font-weight:400;opacity:.75}
+#runin #readings :is(td,th):first-child{text-align:left}
+#runin .overlay,#runin .picker{min-width:0}
+@media(max-width:800px){
+#runin .finder{gap:8px}
+#runin .finder #title-search{order:1;flex-basis:100%}
+#runin .finder .row{margin-left:auto}
+#runin .sessions:not([hidden]){grid-template-columns:1fr}
+#runin .weekday{display:grid;grid-template-columns:96px 1fr;align-items:center;padding:5px 0}
+#runin .weekday>div{margin:0}
+#runin .weekday label{grid-column:2}
+#runin .compare section{padding:12px}
+#runin .compare .row{gap:6px}
+#runin #readings table{font-size:11px}
+}
+
+#runin .legend button{max-width:100%;overflow-wrap:anywhere}
+#runin .sessions span{min-width:0}
+#runin .canvas svg svg{margin:0}
+#runin .overlay .trace{height:158px}
+#runin .overlay .entry{margin-top:6px;padding-top:6px}
+#runin .sessions.search-results label{display:flex}
+
+#runin #readings .ranked{
+ background:light-dark(hsl(var(--hue) 68% 86%),hsl(var(--hue) 45% 23%));
+ border-radius:5px;padding:3px 6px;font-weight:650
+}
+#runin #readings .rank-key i{
+ width:56px;height:8px;margin:0 3px;border-radius:4px;
+ background:linear-gradient(90deg,#28a96c,#dfb33c,#dc5353)
+}
+
+#runin #readings table{border-spacing:0 3px}
+#runin #readings :is(td,th){padding:3px 6px}
+#runin #readings .ranked{border-radius:5px 0 0 5px}
+#runin #readings .ranked+.ranked{border-radius:0 5px 5px 0}
+#runin .notes{overflow:auto;margin-top:16px}
+#runin .notes table{width:100%;font-size:13px;text-align:left;border-collapse:collapse}
+#runin .notes caption{text-align:left;font-weight:600;padding-bottom:8px}
+#runin .notes :is(td,th){padding:8px;vertical-align:top;border-bottom:1px solid var(--line)}
+#runin .notes td:nth-child(2){width:55%;min-width:16em;white-space:pre-wrap;overflow-wrap:anywhere}
+#runin .notes :is(td,th):nth-child(n+3){text-align:right}
+#runin .notes td:last-child{white-space:nowrap}
+
+#runin #readings .temperature,#runin .notes :is(td,th).temperature{text-align:left}
+#runin .temperature[data-band="Very cool"]{--temp-color:#3478ed}
+#runin .temperature[data-band="Cool"]{--temp-color:#00aec8}
+#runin .temperature[data-band="Moderate"]{--temp-color:#26ad70}
+#runin .temperature[data-band="Warm"]{--temp-color:#e5b51c}
+#runin .temperature[data-band="Very warm"]{--temp-color:#f48024}
+#runin .temperature[data-band="Hot"]{--temp-color:#e23c40}
+#runin .temperature[data-band]:not([data-band=""])::before{
+ content:"";display:inline-block;width:.85em;height:.85em;margin-right:.45em;
+ vertical-align:-.04em;background:var(--temp-color)
+}
+#runin .scatter{container-type:inline-size}
+#runin .scatter button[aria-pressed=true]{background:var(--sea);color:var(--paper)}
+#runin #scatter{height:226px}
+#runin #scatter .active-rep,#runin #scatter .dot-labels{pointer-events:none}
+#runin .dot-labels{font-weight:700;paint-order:stroke;stroke:var(--paper);stroke-width:3px}
+#runin .pace-caption{text-align:center;font-size:12px}
+@container (max-width:400px){#runin .pace-ticks text:nth-child(even){display:none}}
+#runin #tabs{flex-wrap:wrap}
+#runin .with-zones td:first-child{min-width:10em;overflow-wrap:anywhere}
+#runin .with-zones td:nth-child(2){width:36%}
+#runin .with-zones td:nth-child(n+3){white-space:nowrap}
+#runin [data-values] span{display:inline-block;margin-left:8px}
+@media(max-width:650px){#runin .time-labels text:nth-child(even){display:none}}
+#runin [data-align]:disabled{opacity:.45;cursor:default}
+#runin .time-labels text.origin{display:inline;font-weight:600}
+#runin .race-profile{container-type:inline-size;margin:14px 0 6px}
+#runin .race-profile .trace{cursor:default}
+#runin .km-mark line{stroke:currentColor;opacity:.16;stroke-dasharray:2 3}
+#runin .km-mark.major line{opacity:.35;stroke-dasharray:none}
+#runin .km-mark.major text{font-weight:700;fill:var(--sea)}
+@container (max-width:930px){#runin .long .km-mark.minor text{display:none}}
+@container (max-width:540px){#runin .medium .km-mark.minor text{display:none}}
+@container (max-width:300px){#runin .km-mark.minor text{display:none}}
+#runin .pb-heading{margin:14px 0 8px}
+#runin .personal-bests{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:18px}
+#runin .pb{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+#runin .pb big{margin:4px 0}
+#runin .pb div{margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+@media(max-width:780px){
+ #runin .personal-bests{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #runin .pb{padding:12px}
+}
+#runin .weekly-heading{margin:20px 0 4px}
+#runin .annual table{width:100%;border-spacing:0;white-space:nowrap;text-align:right;font-size:13px;margin-top:8px}
+#runin .annual :is(th,td){padding:9px 8px;border-bottom:1px solid var(--line)}
+#runin .annual tbody tr:last-child>*{border:0}
+#runin .annual .sea{font-weight:650}
+#runin .annual th:first-child{position:sticky;left:0;text-align:left;background:var(--paper);padding-left:0}
+#runin .annual th small{display:block;font-weight:400}
+@media(max-width:680px){#runin .annual th small{font-size:10px}#runin .annual table{font-size:12px}}
+#runin .weekly-history .trend{display:block}
+#runin .weekly-history .trend>div:first-child{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+#runin .weekly-history .plot,#runin .weekly-history .range{margin-left:34px}
+#runin .weekly-history .plot text{opacity:.8}
+#runin .mileage{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;margin-top:10px}
+#runin .time-axis{font-size:11px;fill:currentColor}
+#runin .time-axis .season text{font-weight:600}

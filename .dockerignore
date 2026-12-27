@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!requirements.txt
+!runin/**/*.py
+!tests/**/*.py
+!runin/web/*.js
+!runin/web/*.css
+!runin/web/*.html
+!runin/web/favicon.svg
