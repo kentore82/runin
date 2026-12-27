@@ -4,7 +4,9 @@ Runin is a local running dashboard for Garmin Connect. Compare heart rate at the
 
 [Setup](#run-from-scratch) · [Backup and recovery](#backup-and-recovery) · [Settings](#optional-settings) · [Database guide](docs/database.md) · [MIT License](LICENSE)
 
-**[Try the standalone demo](docs/demo.html)** — On GitHub, choose **Download raw file** and open the HTML file in your browser. All six tabs work offline with fictional workouts and illustrative maps. No Garmin account or Docker installation is required.
+**[Launch the interactive demo](https://kentore82.github.io/runin/)** · [Offline HTML](docs/demo.html)
+
+To use the demo offline, choose **Download raw file** on GitHub and open the HTML file in your browser. All six tabs work offline with fictional workouts and illustrative maps. No Garmin account or Docker installation is required.
 
 ## Explore Runin
 
@@ -284,6 +286,8 @@ This enables **Sync now** and the default 07:00, 11:00, 18:00 and 22:00 Europe/O
 Read `/api/sync` for the latest completed archive timestamp, queue and error counts. In the service log, `history.progress` reports attempts, `process.finish` reports local processing and `sync.coverage` shows whole date ranges. An empty health response counts as a checked day and leaves the measurement blank. A failed request stays in the queue. **Sync now** resumes unfinished downloads. Check the dashboard after processing finishes. Reload an open tab to inspect a partial import during backfill.
 
 ## Maintaining the demo
+
+The [Pages workflow](.github/workflows/pages.yml) rebuilds the demo when its sources change on `main`. It publishes only the generated HTML as `index.html`. You can also run it manually from GitHub Actions.
 
 The generator combines the production HTML, CSS and JavaScript in `runin/web/` with a fictional local API in `tools/demo.js`. It reads no databases or credentials. Update the fixtures alongside API changes. Garmin sync is disabled and synthetic map tiles replace live street maps.
 

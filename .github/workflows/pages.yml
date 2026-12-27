@@ -1,0 +1,48 @@
+name: Publish Runin demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - runin/web/**
+      - tools/build_demo.py
+      - tools/demo.js
+      - docs/demo.html
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build standalone demo with fictional data
+        run: |
+          python3 tools/build_demo.py
+          mkdir _site
+          cp docs/demo.html _site/index.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
