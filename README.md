@@ -1,16 +1,30 @@
-# runin
+# Runin
 
-A local dashboard for training volume, interval and session comparisons, race results and health trends. One Docker container serves the dashboard and processes read-only Garmin Connect imports into two local SQLite databases.
+Runin is a local running dashboard for Garmin Connect. Compare heart rate at the same pace across workouts, follow recovery between reps and see how a climb affected your race splits.
 
-[Standalone demo](docs/demo.html) · [MIT License](LICENSE) · [Version 1.0.0](docs/progress.md) · [Derived database guide](docs/database.md) · [Backup and recovery](#backup-and-recovery)
+[Setup](#run-from-scratch) · [Backup and recovery](#backup-and-recovery) · [Settings](#optional-settings) · [Database guide](docs/database.md) · [MIT License](LICENSE)
 
-**Try it offline.** Download [demo.html](docs/demo.html) and open it in a browser. All six tabs work with fictional workouts and illustrative maps. No Docker, network access or Garmin account is required. See [maintaining the demo](#maintaining-the-demo) for rebuild instructions.
+**[Try the standalone demo](docs/demo.html)** — On GitHub, choose **Download raw file** and open the HTML file in your browser. All six tabs work offline with fictional workouts and illustrative maps. No Garmin account or Docker installation is required.
 
 ## Explore Runin
 
-- **Training and Health** track weekly volume, time in zones, sleep and heart rate trends.
-- **Intervals and Sessions** compare repetitions or full recordings from the same surface.
-- **Long runs and Races** pair kilometre splits with interactive maps and elevation profiles.
+| Tab | What you can do |
+| --- | --- |
+| Training | Check today’s resting heart rate, HRV and sleep score. Compare annual totals and weekly time in zones. |
+| Intervals | Compare up to eight workouts rep by rep. Explore pace, heart rate and lactate on a linked scatter plot. |
+| Sessions | Overlay up to four full recordings. Align the first rep to compare efforts after different warm-ups. |
+| Long runs | Browse by month, trace the route and inspect each kilometre on the elevation profile. |
+| Races | Find official personal bests, compare 5 km splits and review climbs and descents. |
+| Health | Explore sleep, stress, resting heart rate and HRV over time. |
+
+<details>
+<summary>Preview two interval workouts with fictional data</summary>
+
+![Runin comparing the heart rate and pace of two fictional six-rep treadmill workouts](docs/intervals-demo.png)
+
+</details>
+
+One Docker container serves the dashboard and imports Garmin data using read-only requests. Two SQLite files hold the archive and processed data. See the [architecture](docs/design.md) and [release notes](docs/progress.md).
 
 ## Privacy
 
