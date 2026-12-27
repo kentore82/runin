@@ -38,6 +38,9 @@ function createWorkoutComparison({title,limit,draw}){
   })
   main.innerHTML=`<div class="row"><div><h2>${esc(title)}</h2><small>${plural(available.length,'workout')} · ${esc(range)}</small></div>
   <div class="switch">${['Treadmill','Outdoors'].map(v=>`<button data-surface="${v}" aria-pressed="${surface===v}">${v}</button>`).join('')}</div></div>
+  <p class="comparison-intro">${title==='Intervals'
+    ? `Select up to ${limit} workouts with similar intervals to compare pace and heart rate rep by rep. Follow the lines to see whether your heart rate rises as you hold a steady pace. In the scatter plot, each dot represents one rep. Turn on rep numbers to see where the early and late efforts fall.`
+    : `Compare pace, heart rate, cadence and watch temperature across up to ${limit} full workouts. Align by workout start to compare warm-ups, or by first rep to line up the efforts when warm-ups differ in length. Drag the slider to follow each workout and see how quickly your heart rate drops during recoveries.`}</p>
   <div class="compare"><section class="overlay"></section><section class="picker">
   <div class="finder"><label for="title-search"><b>Find workouts</b></label>
   <input type="search" id="title-search" placeholder="Search titles, e.g. 6x6">

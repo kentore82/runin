@@ -2,6 +2,13 @@ services:
   runin:
     build: .
     user: "${RUNIN_UID:-1000}:${RUNIN_GID:-1000}"
+    environment:
+      - RUNIN_TIMEZONE
+      - RUNIN_HISTORY_START
+      - RUNIN_SYNC_HOURS
+      - RUNIN_LONG_RUN_KM
+      - RUNIN_MAP_TILE_URL
+      - RUNIN_GARMIN_TIMEOUT
     ports:
       - "127.0.0.1:${RUNIN_PORT:-8080}:8000"
     volumes:

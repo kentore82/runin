@@ -1,8 +1,13 @@
 """Local dashboard projections. Keep raw files and GPS coordinates out of the UI."""
+import re
 import sqlite3
 from bisect import bisect_right
 from collections import defaultdict
 from statistics import fmean
+from math import asinh, ceil, floor, hypot, log2, pi, radians, tan
+
+from .config import settings
+from .races import splits as kilometre_splits
 
 
 def form(db, bounds):
@@ -30,7 +35,7 @@ def form(db, bounds):
     return sessions
 
 
-def _split_elevation(db, race, rows):
+def _split_elevation(db, race, rows, *, race_window=True):
     """Prefer whole FIT laps. Estimate only when laps cross kilometre boundaries."""
     if not rows:
         return None
@@ -64,10 +69,10 @@ def _split_elevation(db, race, rows):
 
     samples = db.execute("""
         SELECT elapsed_s-coalesce(race_start_s,0), altitude_m
-        FROM activity_samples JOIN races USING(activity_id)
-        WHERE activity_id=? AND (race_start_s IS NULL OR elapsed_s BETWEEN race_start_s AND race_end_s)
+        FROM activity_samples s LEFT JOIN races r ON r.activity_id=s.activity_id AND ?
+        WHERE s.activity_id=? AND (race_start_s IS NULL OR elapsed_s BETWEEN race_start_s AND race_end_s)
         ORDER BY sequence
-    """, (aid,)).fetchall()
+    """, (race_window, aid)).fetchall()
     if len(samples) < 2 or any(h is None for _, h in samples):
         return None
     # Smooth short watch fluctuations, then apportion each direction independently.
@@ -102,15 +107,15 @@ def _split_elevation(db, race, rows):
     return "estimated" if any(k in rows[0] for k in ("ascent_m","descent_m")) else None
 
 
-def _race_profile(db, aid):
+def _race_profile(db, aid, *, race_window=True):
     """Return distance and watch altitude only, on the race split distance axis."""
     records = db.execute("""
         SELECT s.distance_m,s.altitude_m,r.race_start_s
-        FROM activity_samples s JOIN races r USING(activity_id)
+        FROM activity_samples s LEFT JOIN races r ON r.activity_id=s.activity_id AND ?
         WHERE s.activity_id=? AND (r.race_start_s IS NULL
               OR s.elapsed_s BETWEEN r.race_start_s AND r.race_end_s)
         ORDER BY s.sequence
-    """, (aid,))
+    """, (race_window, aid))
     baseline = None
     points = []
     for distance, altitude, start in records:
@@ -130,6 +135,129 @@ def _race_profile(db, aid):
         else:
             points.append((metres, height))
     return points if sum(h is not None for _, h in points) >= 2 else []
+
+
+# Some sessions have explicit recovery or repeat notation but no parsed work laps.
+_INTERVAL_TITLE = re.compile(r"\bintervall?(?:s|er|økt)?\b|\b\d+\s*[x×]\s*(?:ng\b|\d)", re.I)
+_RECOVERY = re.compile(r"\bp\s*\d{1,3}(?:/\d{1,3})*\s*s\b", re.I)
+
+
+def _long_run_rows(db, condition, params):
+    rows = db.execute(f"""
+        SELECT a.activity_id,a.title,a.local_date AS day,a.description,a.distance_m
+        FROM activities a LEFT JOIN workouts w USING(activity_id)
+        WHERE a.distance_m > ? AND {condition}
+          AND coalesce(w.category,'') NOT IN ('intervals','reference')
+          AND coalesce(w.completed_reps,0)=0
+        ORDER BY a.local_date DESC,a.start_utc DESC
+    """, (settings.long_run_km * 1000, *params))
+    for row in rows:
+        title = row["title"] or ""
+        if _INTERVAL_TITLE.search(title) or _RECOVERY.search(title + " " + (row["description"] or "")):
+            continue
+        yield dict(row, title=title or "Untitled run")
+
+
+def long_runs(db, bounds):
+    return list(_long_run_rows(db, "a.local_date BETWEEN ? AND ?", bounds))
+
+
+def _map_tiles(cx, cy, scale):
+    """Visible Web Mercator tiles only. Scale is world width per SVG unit."""
+    zoom = min(19, max(0, ceil(-log2(256 * scale))))
+    count = 2 ** zoom
+    size = 1 / (count * scale)
+    left, top = cx * count - 240 / size, cy * count - 110 / size
+    tiles = []
+    for x in range(floor(left), ceil(left + 480 / size)):
+        for y in range(max(0, floor(top)), min(count, ceil(top + 220 / size))):
+            tiles.append(dict(key=f"{zoom}/{x % count}/{y}",
+                              x=(x-left)*size, y=(y-top)*size))
+    return dict(size=size, tiles=tiles, url=settings.tile_url)
+
+
+def race_route(db, aid):
+    if not db.execute("SELECT 1 FROM races WHERE activity_id=?", (aid,)).fetchone():
+        return None
+    return {"route": _route_map(db, aid, race_window=True)}
+
+
+def _route_map(db, aid, *, race_window=False):
+    """Project locally to a north-up 480 x 220 canvas without returning GPS coordinates."""
+    rows = db.execute("""
+        SELECT s.latitude_deg,s.longitude_deg,s.distance_m,s.elapsed_s,r.race_start_s
+        FROM activity_samples s LEFT JOIN races r ON r.activity_id=s.activity_id AND ?
+        WHERE s.activity_id=? AND (r.race_start_s IS NULL
+              OR s.elapsed_s BETWEEN r.race_start_s AND r.race_end_s)
+        ORDER BY s.sequence
+    """, (race_window, aid))
+    baseline = None
+    tracks = []
+    segment = []
+    last = None
+    for lat, lon, distance, elapsed, start in rows:
+        # Match the elevation profile even when GPS starts after the timer.
+        if distance is not None:
+            if baseline is None:
+                baseline = distance if start else 0
+            distance = round(distance-baseline, 2)
+        if (lat is None or lon is None or not -85.05112878 <= lat <= 85.05112878 or
+                not -180 <= lon <= 180 or (lat == 0 and lon == 0)):
+            continue
+        if last is None:
+            origin_lon = lon
+        if last is None or elapsed - last > 60:
+            segment = []
+            tracks.append(segment)
+        last = elapsed
+        # Unwrap near the date line so a crossing stays on adjacent tiles.
+        x = (origin_lon + (lon-origin_lon+180) % 360) / 360
+        y = (1 - asinh(tan(radians(lat))) / pi) / 2
+        segment.append((x, y, distance))
+    points = [p for track in tracks for p in track]
+    if len(points) < 2:
+        return None
+    xs, ys, _ = zip(*points)
+    width, height = max(xs)-min(xs), max(ys)-min(ys)
+    scale = max(width/440, height/180)
+    if not scale:
+        return None
+    cx, cy = min(xs)+width/2, min(ys)+height/2
+    paths, markers = [], []
+    target = 1000
+    for track in tracks:
+        path = []
+        for x, y, distance in track:
+            point = [round(240+(x-cx)/scale, 2), round(110+(y-cy)/scale, 2), distance]
+            if not path or hypot(point[0]-path[-1][0], point[1]-path[-1][1]) >= 0.12:
+                path.append(point)
+            if distance is not None and distance >= target:
+                markers.append([*point[:2], int(distance)//1000])
+                target = (int(distance)//1000+1)*1000
+        if path[-1] != point:
+            path.append(point)
+        if len(path) > 1:
+            paths.append(path)
+    return dict(paths=paths, markers=markers, background=_map_tiles(cx, cy, scale)) if paths else None
+
+
+def long_run(db, aid):
+    db.row_factory = sqlite3.Row
+    if next(_long_run_rows(db, "a.activity_id=?", (aid,)), None) is None:
+        return None
+    run = db.execute("""
+        SELECT activity_id,local_date AS day,distance_m,elapsed_s,timer_s,
+               avg_hr,max_hr,avg_cadence_spm,ascent_m,descent_m
+        FROM activities WHERE activity_id=?
+    """, (aid,)).fetchone()
+    samples = db.execute("""
+        SELECT distance_m,elapsed_s,hr_bpm,cadence_spm FROM activity_samples
+        WHERE activity_id=? ORDER BY sequence
+    """, (aid,))
+    parts = kilometre_splits(aid, map(dict, samples))
+    source = _split_elevation(db, run, parts, race_window=False)
+    return dict(run, splits=parts, elevation_source=source, route=_route_map(db, aid),
+                profile=_race_profile(db, aid, race_window=False))
 
 
 def race_bests(db):

@@ -6,8 +6,8 @@ import sqlite3
 import zipfile
 from collections import Counter
 from datetime import date, datetime, timedelta, timezone
-from zoneinfo import ZoneInfo
 
+from runin.config import settings
 from runin.events import emit
 from runin.garmin import ImportFailure
 
@@ -181,7 +181,7 @@ def sync(db, client, day, activity_id=None, *, metrics_until=None):
                 if kind == "weight":
                     reference = source.split("/")[0]
                 elif kind == "hr_zones":
-                    reference = datetime.now(ZoneInfo("Europe/Oslo")).date().isoformat()
+                    reference = datetime.now(settings.timezone).date().isoformat()
                 status, object_id = store(db, kind, source, reference, payload, canonical, previous)
             db.execute("""UPDATE sync_items SET status=?,raw_object_id=?,error_code=NULL
                 WHERE run_id=? AND object_type=? AND source_id=?""", (status, object_id, *key))

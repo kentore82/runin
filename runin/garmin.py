@@ -5,6 +5,8 @@ import threading
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
+from runin.config import settings
+
 
 class ImportFailure(Exception):
     """Only pass fixed error codes to this exception."""
@@ -15,7 +17,7 @@ _connections = threading.local()
 
 def request(path, authorization, method):
     if not hasattr(_connections, "conn"):
-        _connections.conn = http.client.HTTPSConnection("personal.connectapi.garmin.com", timeout=30)
+        _connections.conn = http.client.HTTPSConnection("personal.connectapi.garmin.com", timeout=settings.timeout)
     conn = _connections.conn
     try:
         conn.request(method, path, headers={"Authorization": authorization})

@@ -8,6 +8,7 @@ from contextlib import closing
 from datetime import date
 from pathlib import Path
 
+from runin.config import settings
 from runin.archive import sync
 from runin.garmin import Garmin
 from runin.storage import initialize
@@ -22,7 +23,7 @@ def main():
     args = parser.parse_args()
     if args.metrics_until and (args.activity_id or args.metrics_until < args.day):
         parser.error("Metric ranges need an end on or after DAY and no activity ID.")
-    if args.day < date(2024, 7, 1):
+    if args.day < settings.start:
         parser.error("Date precedes the agreed start of history.")
     key = next((line.partition("=")[2].strip().strip("'\"") for line in sys.stdin
                 if line.startswith("GARMIN_API_KEY=")), "")

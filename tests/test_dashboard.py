@@ -1,6 +1,7 @@
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from runin import dashboard
@@ -54,6 +55,78 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(dashboard.race_bests(self.db), {
             '5K': dict(day='2025-05-02',name='Test',seconds=1045,distance_m=5000)})
 
+    def test_long_runs_exclude_intervals_even_without_parsed_reps(self):
+        self.db.execute("UPDATE activities SET distance_m=19000, title='Long Sunday'")
+        for category in ('intervals', 'reference'):
+            self.db.execute("UPDATE workouts SET category=?,completed_reps=0", (category,))
+            self.assertEqual(dashboard.long_runs(self.db, self.bounds), [])
+            self.assertIsNone(dashboard.long_run(self.db, 1))
+        self.db.execute("UPDATE workouts SET category='unclassified',family=NULL")
+        for title, note in [('10xNG', ''), ('Hills intervall', ''), ('Sunday', 'I3 p120s')]:
+            self.db.execute("UPDATE activities SET title=?,description=?", (title, note))
+            self.assertFalse(dashboard.long_runs(self.db, self.bounds))
+            self.assertIsNone(dashboard.long_run(self.db, 1))
+
+    def test_long_run_threshold_applies_to_list_and_detail(self):
+        self.db.execute("UPDATE workouts SET category='easy',family=NULL,completed_reps=0")
+        self.db.execute("UPDATE activities SET distance_m=16500")
+        with patch.object(dashboard.settings, 'long_run_km', 16.5):
+            self.assertFalse(dashboard.long_runs(self.db, self.bounds))
+            self.assertIsNone(dashboard.long_run(self.db, 1))
+            self.db.execute("UPDATE activities SET distance_m=16501")
+            self.assertEqual(len(dashboard.long_runs(self.db, self.bounds)), 1)
+            self.assertIsNotNone(dashboard.long_run(self.db, 1))
+
+    def test_long_runs_filter_and_full_recording(self):
+        self.db.execute("UPDATE workouts SET category='easy',family=NULL,completed_reps=0")
+        self.db.execute("UPDATE activities SET title='LONG Sunday', distance_m=18000")
+        self.assertEqual(dashboard.long_runs(self.db, self.bounds), [])
+        self.db.execute("UPDATE activities SET distance_m=18500, title='Sunday'")
+
+        self.assertFalse(dashboard.long_runs(self.db, ('2026-12-11','2026-12-31')))
+        self.assertEqual(dashboard.long_runs(self.db, self.bounds),
+                         [dict(activity_id=1, title='Sunday',
+                               day='2026-12-10', description='private notes', distance_m=18500)])
+        self.db.executemany("""INSERT INTO activity_samples
+            (activity_id,sequence,timestamp_utc,elapsed_s,distance_m,altitude_m,hr_bpm,cadence_spm)
+            VALUES(1,?,'t',?,?,?,?,?)""",
+            [(0,0,0,10,120,170),(1,300,1000,20,140,180),(2,5550,18500,15,150,175)])
+        run = dashboard.long_run(self.db, 1)
+        self.assertIsNone(run['route'])
+        self.assertEqual(run['profile'][-1], (18500,15))
+        self.assertEqual(len(run['splits']), 19)
+        self.assertEqual(run['splits'][-1]['distance_m'], 500)
+        first = run['splits'][0]
+        self.assertEqual((first['mean_hr'], first['max_hr'], first['mean_cadence_spm']), (130,140,175))
+
+    def test_map_tiles_align_with_equator_and_wrap_at_date_line(self):
+        background = dashboard._map_tiles(1, 0.5, 1 / 4096)
+        self.assertEqual(background['size'], 256)
+        self.assertEqual(len(background['tiles']), 4)
+        self.assertIn(dict(key="4/0/8", x=240, y=110), background['tiles'])
+        self.assertIn(dict(key="4/15/7", x=-16, y=-146), background['tiles'])
+
+    def test_route_marks_each_kilometre_and_keeps_distances(self):
+        self.db.executemany("""INSERT INTO activity_samples
+            (activity_id,sequence,timestamp_utc,elapsed_s,distance_m,latitude_deg,longitude_deg)
+            VALUES(1,?,'t',?,?,?,10)""",
+            [(i, i*10, i*100, 60+i/1000) for i in range(63)])
+        route = dashboard._route_map(self.db, 1)
+        self.assertEqual([m[2] for m in route['markers']], list(range(1, 7)))
+        self.assertEqual(route['paths'][0][-1][2], 6200)
+
+    def test_route_is_north_up_and_breaks_at_gps_gaps(self):
+        self.db.executemany("""INSERT INTO activity_samples
+            (activity_id,sequence,timestamp_utc,elapsed_s,distance_m,latitude_deg,longitude_deg)
+            VALUES(1,?,'t',?,?,?,?)""",
+            [(0,0,0,60,10),(1,10,50,60.001,10),(2,1000,5000,60.01,10.01),
+             (3,1010,5050,60.01,10.011)])
+        route = dashboard._route_map(self.db, 1)
+        first, second = route['paths']
+        self.assertGreater(first[0][1], first[1][1])
+        self.assertLess(second[0][0], second[1][0])
+        self.assertEqual(route['markers'], [[*second[0][:2], 5]])
+
     def test_race_clock_and_splits(self):
         self.db.execute("INSERT INTO races(activity_id,name,category,official_distance_m,official_time_s,recorded_time_s,result_source,official_pace_s_km) VALUES(1,'Test','5K',5000,1000,1004,'caption',200)")
         self.db.execute("""INSERT INTO race_splits(activity_id,split_number,distance_m,split_s,cumulative_s)
@@ -62,6 +135,20 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(race["official_time_s"],1000)
         self.assertEqual(race["splits"][0]["split_s"],201)
         self.assertFalse(dashboard.races(self.db,('2026-12-11','2026-12-31')))
+
+    def test_race_map_uses_corrected_timer_and_profile_distance(self):
+        self.assertIsNone(dashboard.race_route(self.db, 1))
+        self.db.execute("""INSERT INTO races(activity_id,name,category,race_start_s,race_end_s)
+                        VALUES(1,'Hill','5K',100,140)""")
+        self.assertIsNone(dashboard.race_route(self.db, 1)['route'])
+        self.db.executemany("""INSERT INTO activity_samples
+            (activity_id,sequence,timestamp_utc,elapsed_s,distance_m,latitude_deg,longitude_deg,altitude_m)
+            VALUES(1,?,'t',?,?,?,10,?)""",
+            [(0,0,0,59,10),(1,100,4,None,12),(2,110,54,60,14),
+             (3,130,154,60.001,15),(4,140,204,60.002,16),(5,160,208,61,17)])
+        route = dashboard.race_route(self.db, 1)['route']
+        self.assertEqual([p[2] for p in route['paths'][0]], [50,150,200])
+        self.assertEqual(route['paths'][0][-1][2], dashboard._race_profile(self.db, 1)[-1][0])
 
     def test_profile_uses_corrected_race_distance_and_keeps_gaps(self):
         self.db.execute("""INSERT INTO races(activity_id,name,category,race_start_s,race_end_s)

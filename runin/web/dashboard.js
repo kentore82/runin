@@ -1,6 +1,6 @@
 'use strict';
 const main = document.querySelector('main');
-const tabs = ['Training','Intervals','Sessions','Races','Health'];
+const tabs = ['Training','Intervals','Sessions','Long runs','Races','Health'];
 const ranges = {'30D':30,'90D':90,'1Y':365,'All time':null};
 const day = 86400000;
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
@@ -32,7 +32,7 @@ const metrics=[
 ];
 const format=(m,v)=>v==null?'—':metrics[m][2](v);
 const comparisons={Intervals:renderForm,Sessions:renderSessions}
-let page=location.hash==='#sessions'?'Sessions':['#form','#intervals'].includes(location.hash)?'Intervals':'Training',range='All time',unit='Time';
+let page=location.hash==='#races'?'Races':location.hash==='#long-runs'?'Long runs':location.hash==='#sessions'?'Sessions':['#form','#intervals'].includes(location.hash)?'Intervals':'Training',range='All time',unit='Time';
 let data=[],index=0,request=0,start,end;
 const tip=document.createElement('div');
 tip.id='tooltip';
@@ -186,6 +186,45 @@ function zones(w){
     <div class="grid zones">${entries.map(z=>`<div><span class="swatch" style="background:${z.color}"></span><b>${z.name}</b> <small>${fixed(z.pct,1,'%')}</small><big>${z.value}</big></div>`).join('')}</div>`:empty('No zone data for this week.')}
     ${w.unallocated_m||w.overcount_m||w.zoned_runs<w.activities||w.missing_distances?`<p class="rust">${w.zoned_runs} of ${w.activities} runs zoned · ${fixed(w.unallocated_m,1)} m unallocated · ${fixed(w.overcount_m,1)} m overcount · ${w.missing_distances} distances missing</p>`:''}</section>`;
 }
+let recentHealth=[];
+function statusTrend(values){
+  const valid=values.filter(Number.isFinite);
+  if(!valid.length)return '';
+  const low=Math.min(...valid), high=Math.max(...valid);
+  const points=values.map((v,i)=>Number.isFinite(v)
+    ? [6+i*14,high===low?22:36-28*(v-low)/(high-low)] : null);
+  const path=points.map((p,i)=>p?(points[i-1]?'L':'M')+p:'').join(' ');
+  return `<svg viewBox="0 0 110 44" aria-hidden="true">
+    <path d="${path}" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+    ${points.map((p,i)=>p?`<circle cx="${p[0]}" cy="${p[1]}" r="${i===7?4:2.3}" fill="currentColor">
+      <title>${values[i]}</title></circle>`:'').join('')}
+  </svg>`;
+}
+function todayStatus(){
+  const byDay=new Map(recentHealth.map(row=>[row.day,row]));
+  const days=Array.from({length:8},(_,i)=>byDay.get(iso(Date.parse(end)-(7-i)*day)));
+  const metrics=[
+    ['resting_hr','Resting HR','bpm','pulse'],
+    ['hrv_ms','Overnight HRV','ms','variability'],
+    ['sleep_score','Sleep score','/ 100','sleep']
+  ];
+  return `<section class="today">
+    <div class="row"><h3>Today’s status</h3><small>${date(end,true)} · Garmin</small></div>
+    <div class="readings">${metrics.map(([key,label,unit,style])=>{
+      const values=days.map(row=>row?.[key]);
+      const current=values.at(-1);
+      const prior=values.slice(0,-1).filter(Number.isFinite);
+      const average=prior.length?prior.reduce((a,b)=>a+b,0)/prior.length:null;
+      return `<div class="reading ${style}">
+        <div><b>${label}</b>
+          <div class="measurement">${fixed(current)} <small>${current==null?'Pending':unit}</small></div>
+          <small>Prior 7-day avg · ${fixed(average,1)}</small>
+        </div>${statusTrend(values)}
+      </div>`;
+    }).join('')}</div>
+  </section>`;
+}
+
 let years=[];
 const annualTime=seconds=>seconds==null?'—':Math.round(seconds/3600);
 function annualComparison(){
@@ -208,7 +247,7 @@ function annualComparison(){
 }
 function training(){
   const w=data[index];
-  return `<div id="week-info"><h2>Training</h2>${annualComparison()}<div class="row weekly-heading"><h3>Training week</h3><select id="week" aria-label="Training week">${data.map((p,i)=>
+  return `<div id="week-info"><h2>Training</h2>${todayStatus()}${annualComparison()}<div class="row weekly-heading"><h3>Training week</h3><select id="week" aria-label="Training week">${data.map((p,i)=>
     `<option value="${i}" ${i===index?'selected':''}>${span(p)}${p.partial?' · Partial':''}${p.activities?'':' · No runs'}</option>`).reverse().join('')}</select></div>
     <small>Monday–Sunday · ${w.activities} imported run${w.activities===1?'':'s'} · Includes warm-up, recoveries and cooldown</small>
     <section class="grid stats">${metrics.slice(0,6).map(([k,title],m)=>`<div class="stat"><small>${m>1?'Avg ':''}${title}</small>
@@ -267,8 +306,13 @@ function raceProfile(race){
       ${marks}<text x="100%" dx="14" y="142">km</text>
     </svg></div></div>`;
 }
-function raceTable(race){
-  const showBlocks=['10K','half','marathon'].includes(race.category);
+function splitDetails(r,showBlocks=['10K','half','marathon'].includes(r.category)){
+  if(!r.splits.length)return raceProfile(r)+empty('No kilometre splits available.');
+  return `${raceProfile(r)}
+        <small>${r.elevation_source==='estimated'?'Estimated from watch altitude and scaled to Garmin totals':r.elevation_source==='laps'?'Elevation from Garmin laps':'Elevation unavailable'}</small>
+        ${raceTable(r,showBlocks)}`;
+}
+function raceTable(race,showBlocks){
   const headers=['Km','Split (min:sec/km)','Elapsed (hh:mm:ss)'];
   if(showBlocks)headers.push('5 km split (min:sec)');
   headers.push('Elevation (m)','Avg HR (bpm)','Max HR (bpm)','Cadence (steps/min)');
@@ -306,26 +350,90 @@ function bestCards(){
       </div>`;
     }).join('')}</div>`;
 }
+function longRunStats(r){
+  const stats=[
+    ['Date',date(r.day,true)],['Distance',fixed(r.distance_m/1000,2,' km')],
+    ['Running time',clock(r.timer_s)],['Elapsed',clock(r.elapsed_s)],
+    ['Avg pace',r.timer_s?raceMinutes(r.timer_s*1000/r.distance_m)+'/km':'—'],
+    ['Avg HR',fixed(r.avg_hr,0,' bpm')],['Max HR',fixed(r.max_hr,0,' bpm')],
+    ['Avg cadence',fixed(r.avg_cadence_spm,0,' spm')],
+    ['Ascent',fixed(r.ascent_m,0,' m')],['Descent',fixed(r.descent_m,0,' m')]
+  ];
+  return `<div class="grid run-stats">${stats.map(([label,value])=>
+    `<div><small>${label}</small><br><b>${value}</b></div>`).join('')}</div>`;
+}
+function longRuns(){
+  const months=new Map();
+  for(const run of data){
+    const month=run.day.slice(0,7);
+    if(!months.has(month))months.set(month,[]);
+    months.get(month).push(run);
+  }
+  main.innerHTML='<h2>Long runs</h2>'+([...months].map(([month,runs])=>{
+    const name=new Date(month+'-01').toLocaleDateString('en-GB',{month:'long',timeZone:'UTC'});
+    return `<section class="long-runs"><h3>${month.slice(0,4)} - ${name}</h3>
+      ${runs.map(r=>`<details class="entry race" data-run="${r.activity_id}">
+        <summary><span class="run-date"><time datetime="${r.day}">${date(r.day,true)}</time>
+          ${r.place?`<small>${esc(r.place)}</small>`:''}</span>
+          <span><b>${esc(r.title)}</b>${r.description?`<span class="run-description">${esc(r.description)}</span>`:''}</span>
+          <b class="run-distance sea">${fixed(r.distance_m/1000,2,' km')}</b>
+        </summary><div></div></details>`).join('')}
+    </section>`;
+  }).join('')||empty('No long runs in this period.'));
+  for(const entry of main.querySelectorAll('[data-run]')){
+    entry.ontoggle=async ()=>{
+      if(!entry.open||entry.dataset.loaded)return;
+      const body=entry.lastElementChild;
+      entry.dataset.loaded='true';
+      body.textContent='Loading workout…';
+      try{
+        const run=await get('/api/long-runs/'+entry.dataset.run);
+        body.innerHTML=longRunStats(run)+routeMap(run.route)+splitDetails(run,true);
+        if(run.route)linkRoute(body,run);
+      }catch{
+        delete entry.dataset.loaded;
+        body.textContent='Unable to load workout. Close and reopen to retry.';
+      }
+    };
+  }
+}
 function races(){
   return `<div class="row"><h2>Races</h2>${button('official','Official only',officialOnly)}</div>
     ${bestCards()}
-    <small>Race history · Select a result for kilometre splits</small>`+
+    <small>Race history · Select a result for the route and kilometre splits</small>`+
     raceCategories.map(([key,label])=>{
       const results=data.filter(r=>r.category===key&&(!officialOnly||r.official_time_s!=null));
       return `<section><div class="row"><h3>${label}</h3><small>${results.length} race${results.length===1?'':'s'}</small></div>
-        ${results.map(r=>`<details class="entry race"><summary><span class="row"><span><b>${esc(r.name)}</b><br><small>${date(r.day,true)} · ${fixed(r.avg_hr)} bpm</small></span>
+        ${results.map(r=>`<details class="entry race" data-race="${r.activity_id}"><summary><span class="row"><span><b>${esc(r.name)}</b><br><small>${date(r.day,true)} · ${fixed(r.avg_hr)} bpm</small></span>
         <span><b class="sea">${clock(r.official_time_s??r.recorded_time_s)}</b> · ${clock(r.official_pace_s_km??(r.distance_m && r.recorded_time_s?r.recorded_time_s*1000/r.distance_m:null))}/km
         <br><small>${r.official_time_s?'Official':'Unofficial · Garmin'} · km splits</small></span></span></summary>
-        ${raceProfile(r)}
-        <small>${r.elevation_source==='estimated'?'Estimated from watch altitude and scaled to Garmin totals':r.elevation_source==='laps'?'Elevation from Garmin laps':'Elevation unavailable'}</small>
-        ${raceTable(r)}</details>`).join('')||'<small>No imported results in this period.</small>'}</section>`;
+        ${splitDetails(r)}</details>`).join('')||'<small>No imported results in this period.</small>'}</section>`;
     }).join('');
 }
 function render(){
   tip.hidden=true;
   if(page==='Training'){main.innerHTML=training();fitWeeklyAxes();}
   if(comparisons[page])comparisons[page](data);
-  if(page==='Races')main.innerHTML=races();
+  if(page==='Long runs')longRuns();
+  if(page==='Races'){
+    main.innerHTML=races();
+    for(const entry of main.querySelectorAll('[data-race]')){
+      entry.ontoggle=async ()=>{
+        if(!entry.open)return;
+        entry.ontoggle=null;
+        const id=entry.dataset.race;
+        try{
+          const {route}=await get('/api/races/'+id+'/route');
+          if(!route||!entry.isConnected)return;
+          const race=data.find(r=>String(r.activity_id)===id);
+          entry.querySelector('summary').insertAdjacentHTML('afterend',routeMap(route));
+          linkRoute(entry,{route,profile:race.profile});
+        }catch{
+          entry.querySelector('summary').insertAdjacentHTML('afterend','<small>Route unavailable.</small>');
+        }
+      };
+    }
+  }
   if(page==='Health')main.innerHTML='<h2>Health</h2><small>'+
     (range==='All time'?'28-day averages':range==='1Y'?'7-day averages':'Daily values')+
     ' · Available readings only</small>'+(data.length?history([2,3,4,5,6]):empty('No health readings for this period.'));
@@ -349,14 +457,18 @@ async function load(){
       (c.first?` · ${date(c.first,true)} – ${date(c.last,true)}`:'');
     end=c.today;
     start=ranges[range]?iso(Date.parse(end)-(ranges[range]-1)*day):c.first||end;
-    const [rows,bests,annual]=await Promise.all([
-      get('/api/'+(comparisons[page]?'workouts':page.toLowerCase())+'?start='+start+'&end='+end),
+    if(start<c.history_start)start=c.history_start;
+    const recentStart=iso(Date.parse(end)-7*day);
+    const [rows,bests,annual,recent]=await Promise.all([
+      get('/api/'+(comparisons[page]?'workouts':page.toLowerCase().replace(' ','-'))+'?start='+start+'&end='+end),
       page==='Races'?get('/api/races/bests'):null,
-      page==='Training'?get('/api/training/years'):null
+      page==='Training'?get('/api/training/years'):null,
+      page==='Training'?get('/api/health?start='+(recentStart<c.history_start?c.history_start:recentStart)+'&end='+end):null
     ]);
     if(ticket!==request)return;
     if(bests)personalBests=bests;
     if(annual)years=annual;
+    if(recent)recentHealth=recent;
     data=page==='Health'?healthPeriods(rows):rows;
     index=Math.max(0,data.findLastIndex(w=>page==='Training'?w.activities:Object.values(w.valid_days||{}).some(Boolean)));
     render();
@@ -436,8 +548,8 @@ async function checkSync(){
     syncButton.hidden=!s.enabled;
     syncButton.disabled=s.active;
     const last=s.last?'Last import '+new Date(s.last).toLocaleString('en-GB',{
-      timeZone:'Europe/Oslo',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'
-    })+' Oslo':'Partial import';
+      timeZone:s.timezone,day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'
+    })+' '+s.timezone:'Partial import';
     syncLabel.textContent=' · '+last+(s.active?' · Syncing…':'')+
       (s.pending?' · '+s.pending+' pending':'')+(s.failed?' · '+s.failed+' failed':'')+
       (s.error?' · Sync needs attention':'');

@@ -1,4 +1,4 @@
-"""One local worker. Oslo wall-clock slots are independent of UTC offset."""
+"""One local worker. Local wall-clock slots are independent of UTC offset."""
 import fcntl
 import sqlite3
 import threading
@@ -9,17 +9,19 @@ from pathlib import Path
 
 from runin.events import emit
 from runin.garmin import ImportFailure
-from runin.history import OSLO, START, refresh
+from runin.config import settings
+from runin.history import START, refresh
 from runin.process import process
 
 SECRET = Path("/run/secrets/garmin")
-HOURS = (7, 11, 18, 22)
 
 
 def slot(at):
-    local = at.astimezone(OSLO)
+    local = at.astimezone(settings.timezone)
     midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
-    return max(midnight + timedelta(hours=h) for h in (-2, *HOURS) if h <= local.hour)
+    hours = settings.hours
+    hour = max((h for h in hours if h <= local.hour), default=hours[-1] - 24)
+    return midnight + timedelta(hours=hour)
 
 
 def archive_status(root):
@@ -95,7 +97,8 @@ class Worker:
             return True
 
     def loop(self):
-        emit("sync.ready", enabled=self.enabled, timezone="Europe/Oslo", hours="07,11,18,22")
+        emit("sync.ready", enabled=self.enabled, timezone=settings.timezone.key,
+             hours=",".join(f"{h:02}" for h in settings.hours))
         startup = True
         while not self.stopped.is_set():
             try:
@@ -111,7 +114,7 @@ class Worker:
     def tick(self, startup=False):
         external = importing(self.root)
         info = archive_status(self.root)
-        current = slot(datetime.now(OSLO))
+        current = slot(datetime.now(settings.timezone))
         due = not info["last"] or datetime.fromisoformat(info["last"]) < current
         with self.lock:
             manual = self.wake.is_set()

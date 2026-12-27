@@ -13,11 +13,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from runin.archive import RUN_TYPES, metric_requests, now, store, validate
+from runin.config import settings
 from runin.events import emit
 from runin.garmin import Garmin, ImportFailure
 
-OSLO = ZoneInfo("Europe/Oslo")
-START = date(2024, 7, 1)
+START = settings.start
 PATHS = {
     "activity_detail": "/activity-service/activity/{}",
     "activity_fit": "/download-service/files/activity/{}",
@@ -85,7 +85,7 @@ def plan(db, client, today):
         for kind, source in metric_requests(health, today):
             if kind == "hr_zones" and db.execute(
                     "SELECT 1 FROM sync_items WHERE object_type='hr_zones' AND raw_object_id IS NOT NULL AND last_attempt_at>=?",
-                    (datetime.combine(today, datetime.min.time(), OSLO).astimezone(ZoneInfo("UTC")).isoformat(),)).fetchone():
+                    (datetime.combine(today, datetime.min.time(), settings.timezone).astimezone(ZoneInfo("UTC")).isoformat(),)).fetchone():
                 continue
             jobs.append((kind, source))
         for i in range((today-health).days+1):
@@ -171,7 +171,7 @@ def refresh(root, lines):
     with (root / ".sync.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         with closing(sqlite3.connect(root / "raw.sqlite", timeout=30)) as db:
-            return collect(db, Garmin(key), datetime.now(OSLO).date())
+            return collect(db, Garmin(key), datetime.now(settings.timezone).date())
 
 
 if __name__ == "__main__":

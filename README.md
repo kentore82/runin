@@ -2,11 +2,21 @@
 
 A local dashboard for training volume, interval and session comparisons, race results and health trends. One Docker container serves the dashboard and processes read-only Garmin Connect imports into two local SQLite databases.
 
-[MIT License](LICENSE) · [Version 1.0.0](docs/progress.md) · [Derived database guide](docs/database.md) · [Backup and recovery](#backup-and-recovery)
+[Standalone demo](docs/demo.html) · [MIT License](LICENSE) · [Version 1.0.0](docs/progress.md) · [Derived database guide](docs/database.md) · [Backup and recovery](#backup-and-recovery)
+
+**Try it offline.** Download [demo.html](docs/demo.html) and open it in a browser. All six tabs work with fictional workouts and illustrative maps. No Docker, network access or Garmin account is required. See [maintaining the demo](#maintaining-the-demo) for rebuild instructions.
+
+## Explore Runin
+
+- **Training and Health** track weekly volume, time in zones, sleep and heart rate trends.
+- **Intervals and Sessions** compare repetitions or full recordings from the same surface.
+- **Long runs and Races** pair kilometre splits with interactive maps and elevation profiles.
 
 ## Privacy
 
 Runin stores personal health data, activity descriptions and GPS tracks locally. Keep the dashboard on localhost. It has no user authentication. Never commit credentials, database files, recordings or backups. Use fictional or redacted examples in public issues and screenshots.
+
+Expanding a route with GPS data requests tiles from the configured map provider, revealing the approximate area. The [standalone demo](docs/demo.html) uses fictional routes and works offline.
 
 ## Run from scratch
 
@@ -24,6 +34,8 @@ export RUNIN_UID="$(id -u)" RUNIN_GID="$(id -g)"
 
 Run the remaining commands from the repository root. Repeat the UID and GID export in each new terminal so the container can write to `data/` and read your optional key file. If port 8080 is busy, run `export RUNIN_PORT=8081` before starting and use that port in the browser.
 
+**Already have a backup?** Follow [Restore and catch up](#restore-and-catch-up) now, before starting the container. Otherwise continue with step 2.
+
 ### 2. Start the dashboard without credentials
 
 ```sh
@@ -32,8 +44,6 @@ curl -fsS "http://127.0.0.1:${RUNIN_PORT:-8080}/healthz"
 ```
 
 Open [Training](http://localhost:8080/). A healthy response includes `"status":"ok"`. The first launch creates `data/raw.sqlite` for the archive and `data/runin.sqlite` for processed data. An empty dashboard is expected on a fresh clone. The service listens only on localhost and can run offline after the build.
-
-If you have a verified backup, follow [Backup and recovery](#backup-and-recovery) to restore both databases together. Otherwise continue with the Garmin import.
 
 ### 3. Import Garmin history and enable scheduled sync
 
@@ -44,7 +54,7 @@ test -e .env || install -m 600 .env.example .env
 chmod 600 .env
 ```
 
-Open `.env` in a local editor. Set the single `GARMIN_API_KEY` entry to your key and save it. Keep the key out of shell commands, logs, chat and Git.
+Open `.env` in a local editor. Set `GARMIN_API_KEY` to your key and save it. The [optional settings](#optional-settings) can stay commented out. Keep the key out of shell commands, logs, chat and Git.
 
 ```sh
 docker compose -f compose.yaml -f compose.sync.yaml up -d --build --wait
@@ -52,7 +62,7 @@ curl -fsS "http://127.0.0.1:${RUNIN_PORT:-8080}/api/sync"
 docker compose logs --tail=50 -f runin
 ```
 
-The sync overlay starts the first import automatically from 1 July 2024. It can take time. Look for sync enabled, then `process.finish` and `sync.coverage`. Press Ctrl+C to stop following logs. The container keeps running. Reload the dashboard as data arrives. Use **Sync now** to retry a partial import. See [Automatic Garmin sync](#automatic-garmin-sync) for the schedule and retry behaviour.
+With an empty archive the sync overlay starts the first import automatically from 1 July 2024 by default. With a restored archive it resumes from the saved sync history. It can take time. Look for sync enabled, then `process.finish` and `sync.coverage`. Press Ctrl+C to stop following logs. The container keeps running. Reload the dashboard as data arrives. Use **Sync now** to retry a partial import. See [Automatic Garmin sync](#automatic-garmin-sync) for the schedule and retry behaviour.
 
 ### 4. Stop, restart or update
 
@@ -71,6 +81,78 @@ With the service running, run the test suite in a separate container with tempor
 ```sh
 docker run --rm --network none "$(docker compose images -q runin)" python -m unittest discover -s tests -v
 ```
+
+## Backup and recovery
+
+Back up **`raw.sqlite` and `runin.sqlite` together**. The first contains the Garmin archive, sync history and download queue. The second contains the processed dashboard data. The app recreates its lock files. Keep the API key separately in a password manager.
+
+### Create a verified snapshot
+
+Run this from the repository root with Python 3 on the host. The command locks both writers, copies the databases and tests restoring each copy. If a sync or processing job holds a lock, let it finish and retry. Avoid copying live SQLite files directly.
+
+```sh
+mkdir -p -m 700 private/backups
+python3 -m runin.backup "private/backups/$(date +%Y%m%d-%H%M%S)"
+```
+
+Check for both `raw.sqlite restore verified` and `runin.sqlite restore verified`. Keep a private copy of the timestamped folder on another device.
+
+### Restore and catch up
+
+1. Complete step 1 of [Run from scratch](#run-from-scratch) on the new machine. Use the same app version as the backup or a newer compatible version. The commands below assume the default `./data` directory. If this checkout has already run, stop it with `docker compose down`, stop any one-off imports and move the existing data directory aside before continuing.
+
+2. Set `BACKUP` to the folder containing the two files from **one snapshot**. Run this block from the repository root. It refuses to overwrite a nonempty data directory. Keep the original backup untouched.
+
+```sh
+BACKUP="/path/to/your/snapshot"
+(
+  set -eu
+  test -s "$BACKUP/raw.sqlite" && test -s "$BACKUP/runin.sqlite" || {
+    echo "Both SQLite files are required. Check BACKUP." >&2
+    exit 1
+  }
+  mkdir -p -m 700 data
+  if [ -n "$(ls -A data)" ]; then
+    echo "Preserve the existing data directory first." >&2
+    exit 1
+  fi
+  install -m 600 "$BACKUP/raw.sqlite" "$BACKUP/runin.sqlite" data/
+)
+```
+
+3. After both files copy successfully, start **offline**. Startup applies migrations to the working copies. Check that the dashboard shows the expected historical runs before enabling Garmin access.
+
+```sh
+export RUNIN_UID="$(id -u)" RUNIN_GID="$(id -g)"
+docker compose up --build -d --wait
+curl -fsS "http://127.0.0.1:${RUNIN_PORT:-8080}/healthz"
+curl -fsS "http://127.0.0.1:${RUNIN_PORT:-8080}/api/coverage"
+```
+
+4. Follow [step 3](#3-import-garmin-history-and-enable-scheduled-sync) to configure a key for the **same Garmin account** and start the sync overlay. A missed schedule triggers catch-up on startup. If no sync is active, click **Sync now** to check immediately. No manual date range or forced reprocessing is needed.
+
+5. Check [sync status](http://localhost:8080/api/sync) on the configured port. After a successful run, `enabled` is true, `active` is false, `pending` and `failed` are zero, `error` is null and `last` shows the recent completion time. Check the logs for `process.finish` with zero failures and incomplete groups. Refresh the dashboard to see new runs.
+
+The app resumes unfinished downloads first, then scans through today from the last completed history date in the backup. It overlaps two days for runs and six for health, reusing archived FIT files. Without a completed history sync, discovery starts on 1 July 2024 by default. This catches up downtime but does not routinely rescan older history for late edits or gaps before the overlap.
+
+## Optional settings
+
+Keep the defaults or add overrides to the local `.env` alongside `GARMIN_API_KEY`. Existing installations need no changes. Copy individual lines from `.env.example` and remove the leading `#`. Keep the file private. Compose passes only the listed non-secret settings into the container environment. Scheduled sync still reads the key from the read-only file.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `RUNIN_TIMEZONE` | `Europe/Oslo` | IANA time zone for today, the sync schedule and last import time. Garmin workout dates stay as recorded. |
+| `RUNIN_HISTORY_START` | `2024-07-01` | Earliest date for discovery and dashboard date ranges. Use YYYY-MM-DD, today or earlier. |
+| `RUNIN_SYNC_HOURS` | `07,11,18,22` | Comma-separated local hours from 0 to 23, each listed once. |
+| `RUNIN_LONG_RUN_KM` | `18` | Non-interval runs must exceed this distance in km. Decimals are supported. |
+| `RUNIN_MAP_TILE_URL` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | Public HTTPS raster tile template for Long runs and Races. Include each placeholder once. |
+| `RUNIN_GARMIN_TIMEOUT` | `30` | Positive socket timeout in seconds for Garmin requests. |
+
+Repeat the startup command from step 2 or 3 after editing settings. Compose recreates the container when its environment changes. Invalid values stop startup and identify the setting. For Python commands outside Compose, export the desired non-secret variables in the shell.
+
+Set the history start before the first sync. Moving it earlier on an existing archive does not trigger a historical backfill. Sync resumes from saved progress. Moving it later leaves stored records and all-time totals intact.
+
+The map URL is visible to browsers. Use a trusted provider compatible with the displayed OpenStreetMap attribution. Credentials and query strings are unsupported. Expanding a GPS route requests tiles for that area from the provider. The route overlay is drawn locally. With the default provider, follow the [OpenStreetMap tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
 
 ## Follow processing
 
@@ -91,13 +173,13 @@ A failed or incomplete processing pass returns a nonzero exit code. Check the so
 
 ## Archive one run and health day
 
-With the service running, use a private, owner-only `.env` containing the single `GARMIN_API_KEY=...` line. The importer reads it via standard input. The server needs no credentials for normal startup.
+With the service running, use a private, owner-only `.env` containing a `GARMIN_API_KEY=...` line. The importer reads it via standard input. The server needs no credentials for normal startup.
 
 ```sh
 docker compose exec -T runin python -m runin.sync 2026-12-24 < .env
 ```
 
-Use a date from July 2024 onwards containing one treadmill run, or append `--activity-id ID` before the redirection to select a particular eligible outdoor or treadmill run. The date is Garmin local time. This command archives one activity summary, detail, original FIT ZIP, daily summary, sleep and HRV. It does not perform historical backfill or processing.
+Use a date on or after the configured history start containing one treadmill run, or append `--activity-id ID` before the redirection to select a particular eligible outdoor or treadmill run. The date is Garmin local time. This command archives one activity summary, detail, original FIT ZIP, daily summary, sleep and HRV. It does not perform historical backfill or processing.
 
 Rerun the same command to resume a partial import. After completion, repeating the command checks for changes and reuses the archived FIT. Failures report resource types and sanitized codes. Only one CLI import can run at a time. See [automatic Garmin sync](#automatic-garmin-sync) for recurring imports.
 
@@ -170,29 +252,25 @@ For interval calculations see [FIT validation](docs/reference.md#fit-validation)
 
 ## Continue on another computer
 
-Read [the project handoff](docs/handoff.md), [v1 technical design](docs/design.md), [dashboard decisions](docs/dashboard.md) and [reference protocol](docs/reference.md).
+Read [the project handoff](docs/handoff.md), [v1 technical design](docs/design.md), [dashboard decisions](docs/dashboard.md) and [reference protocol](docs/reference.md). Open the [standalone demo](docs/demo.html) locally in a browser. No server or credentials are needed.
 
 For Garmin access, create a fresh local .env from .env.example with owner-only permissions and transfer the key via your password manager.
 
 ## Automatic Garmin sync
 
-For this mode, keep the single-line `.env` file owner-readable only. The Compose overlay mounts it read-only at `/run/secrets/garmin`. Use the same host UID as the file owner. The service reads the key for each sync. Do not share the file, databases or backup directory.
+For this mode, keep the `.env` file owner-readable only. The Compose overlay mounts it read-only at `/run/secrets/garmin`. Use the same host UID as the file owner. The service reads the key for each sync. Do not share the file, databases or backup directory.
 
 ```sh
 docker compose -f compose.yaml -f compose.sync.yaml up -d --build --wait
 docker compose logs -f runin
 ```
 
-This enables **Sync now** and the 07:00, 11:00, 18:00 and 22:00 Europe/Oslo schedule. A missed slot triggers one catch-up when the container starts. The first sync discovers eligible runs from 1 July 2024. Health includes rest days. Later passes overlap the previous scan by two calendar days for runs and six for health. They reuse existing FIT recordings, check zones daily and fetch weight in windows of up to 180 days. Garmin deletions do not remove local history. Run the base Compose command without the overlay to return to offline mode.
+This enables **Sync now** and the default 07:00, 11:00, 18:00 and 22:00 Europe/Oslo schedule. A missed slot triggers one catch-up when the container starts. The first sync discovers eligible runs from 1 July 2024 by default. Health includes rest days. Later passes overlap the previous scan by two calendar days for runs and six for health. They reuse existing FIT recordings, check zones daily and fetch weight in windows of up to 180 days. Garmin deletions do not remove local history. Run the base Compose command without the overlay to return to offline mode.
 
 Read `/api/sync` for the latest completed archive timestamp, queue and error counts. In the service log, `history.progress` reports attempts, `process.finish` reports local processing and `sync.coverage` shows whole date ranges. An empty health response counts as a checked day and leaves the measurement blank. A failed request stays in the queue. **Sync now** resumes unfinished downloads. Check the dashboard after processing finishes. Reload an open tab to inspect a partial import during backfill.
 
-## Backup and recovery
+## Maintaining the demo
 
-From the repository root, use a new destination for each snapshot. The backup command runs on the host, takes both writer locks, copies both databases and checks a test restore in a temporary directory. Allow space for both copies.
+The generator combines the production HTML, CSS and JavaScript in `runin/web/` with a fictional local API in `tools/demo.js`. It reads no databases or credentials. Update the fixtures alongside API changes. Garmin sync is disabled and synthetic map tiles replace live street maps.
 
-```sh
-python3 -m runin.backup "data/backup-$(date +%Y%m%d-%H%M%S)"
-```
-
-To restore, stop the service and any one-off imports. Preserve the current data directory. Copy both verified SQLite files from the same snapshot into a new private directory, retaining ownership and mode 600. Start the base service with `RUNIN_DATA_DIR` set to that directory. Check readiness, coverage and the dashboard before enabling the sync overlay with the same directory. Keep a separate private backup on another device for disk failure.
+From the repository root, run `python3 tools/build_demo.py --watch` while editing the dashboard. Refresh the open HTML file after a rebuild. Stop the watcher with Ctrl+C. For a one-time rebuild, run `python3 tools/build_demo.py`. Run `python3 tools/build_demo.py --check` before committing and include the generated `docs/demo.html`. The check detects stale bundled files. Exercise changed features in a browser to verify their behaviour with the fixtures.
