@@ -1,11 +1,18 @@
 'use strict';
 const main = document.querySelector('main');
 const tabs = ['Training','Intervals','Sessions','Long runs','Races','Health'];
-const ranges = {'30D':30,'90D':90,'1Y':365,'All time':null};
+const ranges = {'1M':1,'3M':3,'5M':5,'1Y':12,'All time':null};
 const day = 86400000;
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const iso = ms => new Date(ms).toISOString().slice(0,10);
+function rangeStart(end,months){
+  // Both API dates are inclusive. Clamp the prior boundary to its month's last day.
+  const today=new Date(end);
+  const year=today.getUTCFullYear(), month=today.getUTCMonth()-months;
+  const lastDay=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+  return iso(Date.UTC(year,month,Math.min(today.getUTCDate(),lastDay)+1));
+}
 const date = (s,year=false) => new Date(s).toLocaleDateString('en-GB',
   {timeZone:'UTC',day:'numeric',month:'short',year:year?'numeric':undefined});
 const span = w => w.start===w.end ? date(w.start,true) : date(w.start)+' – '+date(w.end,true);
@@ -731,7 +738,7 @@ async function load(){
     document.querySelector('#coverage').textContent=`${plural(c.runs,'run')} · ${plural(c.days,'health day')}`+
       (c.first?` · ${date(c.first,true)} – ${date(c.last,true)}`:'');
     end=c.today;
-    start=ranges[range]?iso(Date.parse(end)-(ranges[range]-1)*day):c.first||end;
+    start=ranges[range]?rangeStart(end,ranges[range]):c.first||end;
     if(start<c.history_start)start=c.history_start;
     const recentStart=iso(Date.parse(end)-7*day);
     const [rows,bests,annual,recent]=await Promise.all([

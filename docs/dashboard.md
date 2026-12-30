@@ -11,7 +11,7 @@ Open the [local dashboard](http://localhost:8080/) or download the [standalone d
 | Races | Filter official results, inspect personal bests and trace the course against the elevation profile. |
 | Health | Change the time range to inspect daily readings or longer-term averages. |
 
-The date filter applies to the selected period. Today's readings, all-time personal bests and annual totals keep their own time spans. See the [README](../README.md) for detailed controls and [calculation rules](reference.md).
+The shared filter offers 1M, 3M, 5M, 1Y and All time (default). Each rolling period includes today and starts the day after the corresponding date in the earlier month. If that date does not exist, the period starts on the first of the following month. Today's readings, all-time personal bests and annual totals keep their own time spans. See the [README](../README.md) for detailed controls and [calculation rules](reference.md).
 
 Long-run details show pace and heart rate above the elevation profile. Move over either chart or the route to inspect distance, elevation, heart rate and pace under the map. After a 2 km warm-up, the remaining distance is divided into three equal sections. Each section is labelled with average pace and heart rate. The middle and final sections also show drift relative to the first. Positive drift means less distance per heartbeat. A section needs usable paired data for at least 90% of its distance to contribute a drift value.
 

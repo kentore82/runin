@@ -90,7 +90,7 @@ const demoFetch = (()=>{
       const duration=r.reps?360:speed*Math.min(1,r.distance_m/1000-j);
       const hr=r.reps?151+j*2+r.id%4:r.avg_hr+3*sin(j);
       return {lap:j+1,duration,pace:speed,km:duration/speed,hr,max_hr:round(hr+5),cad:176+j%6,
-        lactate:r.reps&&j%3===2?1.4+j*.32:null,reported:r.reps&&treadmill,temperature_label:r.temperature_label,section_hr:sections.map(s=>s.hr),section_pace:sections.map(s=>s.pace)};
+        lactate:r.reps&&j%3===2?1.4+j*.32:null,reported:r.reps&&treadmill,temperature_label:r.temperature_label};
     });
     if(kind==='laps')return {...r,points,aligned:r.reps};
     const reported=treadmill&&r.reps?points.map((p,j)=>{
@@ -209,7 +209,7 @@ new MutationObserver(()=>{
     Sessions:'Align the recordings at the first rep',
     'Long runs':'Explore pace, heart rate and elevation on the same route',
     Races:'Expand a result to explore its course and splits',
-    Health:'Switch to 30D for daily readings'
+    Health:'Choose 1M, 3M or 5M for daily readings'
   };
   document.querySelector('#demo-tip').textContent=tips[title]||'';
   const search=main.querySelector('#title-search');

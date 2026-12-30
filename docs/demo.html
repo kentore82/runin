@@ -429,7 +429,7 @@ const demoFetch = (()=>{
       const duration=r.reps?360:speed*Math.min(1,r.distance_m/1000-j);
       const hr=r.reps?151+j*2+r.id%4:r.avg_hr+3*sin(j);
       return {lap:j+1,duration,pace:speed,km:duration/speed,hr,max_hr:round(hr+5),cad:176+j%6,
-        lactate:r.reps&&j%3===2?1.4+j*.32:null,reported:r.reps&&treadmill,temperature_label:r.temperature_label,section_hr:sections.map(s=>s.hr),section_pace:sections.map(s=>s.pace)};
+        lactate:r.reps&&j%3===2?1.4+j*.32:null,reported:r.reps&&treadmill,temperature_label:r.temperature_label};
     });
     if(kind==='laps')return {...r,points,aligned:r.reps};
     const reported=treadmill&&r.reps?points.map((p,j)=>{
@@ -548,7 +548,7 @@ new MutationObserver(()=>{
     Sessions:'Align the recordings at the first rep',
     'Long runs':'Explore pace, heart rate and elevation on the same route',
     Races:'Expand a result to explore its course and splits',
-    Health:'Switch to 30D for daily readings'
+    Health:'Choose 1M, 3M or 5M for daily readings'
   };
   document.querySelector('#demo-tip').textContent=tips[title]||'';
   const search=main.querySelector('#title-search');
@@ -1364,11 +1364,18 @@ function linkRoute(body,{route,profile},drift=null){
 'use strict';
 const main = document.querySelector('main');
 const tabs = ['Training','Intervals','Sessions','Long runs','Races','Health'];
-const ranges = {'30D':30,'90D':90,'1Y':365,'All time':null};
+const ranges = {'1M':1,'3M':3,'5M':5,'1Y':12,'All time':null};
 const day = 86400000;
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
   .replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');
 const iso = ms => new Date(ms).toISOString().slice(0,10);
+function rangeStart(end,months){
+  // Both API dates are inclusive. Clamp the prior boundary to its month's last day.
+  const today=new Date(end);
+  const year=today.getUTCFullYear(), month=today.getUTCMonth()-months;
+  const lastDay=new Date(Date.UTC(year,month+1,0)).getUTCDate();
+  return iso(Date.UTC(year,month,Math.min(today.getUTCDate(),lastDay)+1));
+}
 const date = (s,year=false) => new Date(s).toLocaleDateString('en-GB',
   {timeZone:'UTC',day:'numeric',month:'short',year:year?'numeric':undefined});
 const span = w => w.start===w.end ? date(w.start,true) : date(w.start)+' – '+date(w.end,true);
@@ -2094,7 +2101,7 @@ async function load(){
     document.querySelector('#coverage').textContent=`${plural(c.runs,'run')} · ${plural(c.days,'health day')}`+
       (c.first?` · ${date(c.first,true)} – ${date(c.last,true)}`:'');
     end=c.today;
-    start=ranges[range]?iso(Date.parse(end)-(ranges[range]-1)*day):c.first||end;
+    start=ranges[range]?rangeStart(end,ranges[range]):c.first||end;
     if(start<c.history_start)start=c.history_start;
     const recentStart=iso(Date.parse(end)-7*day);
     const [rows,bests,annual,recent]=await Promise.all([
