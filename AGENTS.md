@@ -12,3 +12,15 @@ Keep the standalone demo current with dashboard changes. Update the fictional fi
 - Record important architectural decisions and their rationale.
 - Use GitHub Issues to track outstanding work.
 - Ensure that a new Codex session can understand the project and continue development without access to previous conversations.
+
+## GitHub issue labels
+
+When creating an issue, apply the label that best describes the work.
+
+- `bug` for incorrect or broken behaviour.
+- `enhancement` for concrete features or improvements ready for implementation.
+- `idea` for proposals that still need discussion or evaluation.
+- `infrastructure` for deployment, Docker, OKE and operations.
+- `documentation` for changes to guides, the README or other documentation.
+
+When an idea is agreed and ready to implement, replace `idea` with `enhancement`. Preserve unrelated labels.
