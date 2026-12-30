@@ -45,13 +45,40 @@ function visibleTiles(background,zoom,left,top){
   return tiles.join('');
 }
 
-function linkRoute(body,{route,profile}){
+function linkDistanceCharts(body,length,onSelect){
+  const charts=body.querySelectorAll('.race-profile .trace');
+  const clamp=value=>Math.max(0,Math.min(1,value));
+  const lines=[];
+  function update(distance){
+    const x=100*clamp(distance/length)+'%';
+    for(const line of lines){
+      line.setAttribute('visibility','visible');
+      line.setAttribute('x1',x);
+      line.setAttribute('x2',x);
+    }
+  }
+  if(length>0){
+    for(const chart of charts){
+      chart.insertAdjacentHTML('beforeend','<line class="distance-cursor" x1="0" x2="0" visibility="hidden" y1="8" y2="124" stroke="#c32761" stroke-width="2"/>');
+      lines.push(chart.querySelector('.distance-cursor'));
+      chart.onpointerdown=chart.onpointermove=e=>{
+        const rect=chart.getBoundingClientRect();
+        if(!rect.width)return;
+        const distance=length*clamp((e.clientX-rect.left)/rect.width);
+        update(distance);
+        onSelect?.(distance);
+      };
+    }
+  }
+  return update;
+}
+
+function linkRoute(body,{route,profile},drift=null){
   const {paths,markers,background}=route;
   const points=paths.flat().filter(p=>Number.isFinite(p[2]));
   const map=body.querySelector('.route-map'), svg=map.querySelector('svg');
   const tiles=svg.querySelector('.map-tiles'), cursor=svg.querySelector('.route-cursor');
-  const chart=body.querySelector('.race-profile .trace');
-  const length=profile.at(-1)?.[0];
+  const length=profile.at(-1)?.[0]??drift?.length;
   let zoom=1,left=0,top=0,selection=null,drag=null,timer;
   let painted=null;
   const clamp=(v,max)=>Math.max(0,Math.min(max,v));
@@ -119,24 +146,22 @@ function linkRoute(body,{route,profile}){
     }
     position();
     const altitude=nearest(profile,p=>Math.abs(p[0]-distance))?.[1];
-    map.querySelector('output').textContent=fixed(distance/1000,2,' km')+' · '+fixed(altitude,0,' m');
-    if(chart){
-      const x=100*clamp(distance/length,1)+'%';
-      const line=chart.querySelector('.distance-cursor');
-      line.setAttribute('visibility','visible');
-      line.setAttribute('x1',x);
-      line.setAttribute('x2',x);
+    const readings=[fixed(distance/1000,2,' km'),fixed(altitude,0,' m')];
+    if(drift){
+      const sample=nearest(drift.points,p=>{
+        if(!p)return Infinity;
+        const gap=Math.abs(p[0]-distance);
+        return gap<=p[3]+1e-6?gap:Infinity;
+      });
+      readings.push(fixed(sample?.[1],0,' bpm'),sample?raceMinutes(sample[2])+'/km':'— /km');
     }
+    map.querySelector('output').textContent=readings.join(' · ');
+    updateCharts(distance);
   }
-  if(chart){
-    chart.insertAdjacentHTML('beforeend','<line class="distance-cursor" x1="0" x2="0" visibility="hidden" y1="8" y2="124" stroke="#c32761" stroke-width="2"/>');
-    chart.onpointerdown=chart.onpointermove=e=>{
-      const rect=chart.getBoundingClientRect();
-      const d=length*clamp((e.clientX-rect.left)/rect.width,1);
-      const point=nearest(points,p=>Math.abs(p[2]-d));
-      highlight(point&&Math.abs(point[2]-d)<50?point:null,d,true);
-    };
-  }
+  const updateCharts=linkDistanceCharts(body,length,distance=>{
+    const point=nearest(points,p=>Math.abs(p[2]-distance));
+    highlight(point&&Math.abs(point[2]-distance)<50?point:null,distance,true);
+  });
   const local=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   function inspect(e){
     const {x,y}=local(e),km=e.target.closest('[data-km]')?.dataset.km;

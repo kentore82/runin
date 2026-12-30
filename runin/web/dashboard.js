@@ -350,6 +350,75 @@ function bestCards(){
       </div>`;
     }).join('')}</div>`;
 }
+function longRunDrift({drift_samples:samples=[],drift_sections:sections=[],profile=[],distance_m}){
+  const length=profile.at(-1)?.[0]??distance_m;
+  if(!(length>2000))return null;
+  const step=(length-2000)/3;
+  const bounds=[2000,2000+step,2000+2*step,length];
+  const points=[];
+  let previous;
+  for(const [distance,time,hr] of samples){
+    if(!Number.isFinite(distance)||!Number.isFinite(time))continue;
+    const current=[distance,time,hr];
+    if(previous){
+      const [from,start,bpm]=previous,dt=time-start,span=distance-from;
+      if(dt>0&&dt<=10&&span>0&&span/dt<=12&&hr>0&&bpm>0){
+        const pace=1000*dt/span;
+        points.push([(from+distance)/2,(bpm+hr)/2,pace,span/2]);
+      }else if(points.length&&points.at(-1)!==null)points.push(null);
+    }
+    previous=current;
+  }
+  if(!points.length)return null;
+  return {length,bounds,points,drift:sections.slice(1).map(s=>s.drift),averages:sections};
+}
+
+const driftPercent=new Intl.NumberFormat('en',{style:'percent',signDisplay:'exceptZero',
+  minimumFractionDigits:1,maximumFractionDigits:1});
+function driftChart(drift){
+  if(!drift)return '';
+  const {length,bounds,points,averages}=drift;
+  const x=d=>100*d/length;
+  const bands=bounds.slice(0,-1).map((d,i)=>
+    `<rect x="${x(d)}" width="${x(bounds[i+1])-x(d)}" y="8" height="116"
+      fill="${['var(--sea)','var(--rust)','var(--sea)'][i]}" opacity="${i===2?.2:.1}"/>`).join('');
+  const charts=[['Heart rate (bpm)',1,8,46,'var(--rust)'],['Pace (min/km)',2,82,124,'var(--sea)']];
+  const paths=charts.map(([,index,top,bottom,color])=>{
+    let low=Infinity,high=-Infinity;
+    for(const point of points){
+      if(point){low=Math.min(low,point[index]);high=Math.max(high,point[index]);}
+    }
+    const y=v=>bottom-4-(bottom-top-20)*(v-low)/Math.max(1,high-low);
+    let path='',move=true;
+    for(const point of points){
+      if(!point){move=true;continue;}
+      path+=(move?'M':'L')+x(point[0]).toFixed(4)+' '+y(point[index]).toFixed(2);
+      move=false;
+    }
+    return `<path d="${path}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  }).join('');
+  const labels=bounds.slice(0,-1).map((_,i)=>{
+    const average=averages[i];
+    const centre=x((bounds[i]+bounds[i+1])/2)+'%';
+    const value=drift.drift[i-1];
+    const heading=i===0?'Reference':value==null?'Drift —':driftPercent.format(value)+' drift';
+    const pace=average?.pace!=null?raceMinutes(average.pace)+'/km':'— /km';
+    const hr=fixed(average?.hr,0,' bpm');
+    return `<text text-anchor="middle" pointer-events="none">
+      <tspan x="${centre}" y="55" font-weight="700">${heading}</tspan>
+      <tspan x="${centre}" y="68">${pace}</tspan>
+      <tspan x="${centre}" y="81">${hr}</tspan>
+    </text>`;
+  }).join('');
+  return `<div class="race-profile drift-profile">
+    <div class="row"><b>Pace and heart rate</b><small>Drift relative to the first third after the 2 km warm-up</small></div>
+    <div class="canvas"><svg class="trace" height="152" role="img" aria-label="Pace and heart rate by distance">
+      <svg height="124" viewBox="0 0 100 124" preserveAspectRatio="none">${bands}${paths}</svg>
+      ${labels}
+      ${charts.map(([label,,,,color],i)=>`<text x="6" y="${21+74*i}" fill="${color}">${label}</text>`).join('')}
+    </svg></div></div>`;
+}
+
 function longRunStats(r){
   const band=esc(r.temperature_label??'');
   const stats=[
@@ -364,6 +433,179 @@ function longRunStats(r){
   return `<div class="grid run-stats">${stats.map(([label,value])=>
     `<div><small>${label}</small><br><b>${value}</b></div>`).join('')}</div>`;
 }
+async function showDriftTrend(box){
+  try{
+    const runs=await get('/api/long-runs/drift?start='+start+'&end='+end);
+    if(!box.isConnected)return;
+    if(!runs.length){
+      box.querySelector('.drift-trend-plot').textContent='No long runs with enough pulse and pace data in this period.';
+      return;
+    }
+    const rail=box.querySelector('.drift-pace-rail');
+    const faster=rail.querySelector('[data-trend-faster]');
+    const slower=rail.querySelector('[data-trend-slower]');
+    const windowLabel=box.querySelector('[data-trend-window-label]');
+    const temperatureButtons=[...box.querySelectorAll('[data-trend-temperature]')];
+    const unknownTemperature='Unknown';
+    const temperatures=new Set();
+    for(const button of temperatureButtons){
+      button.disabled=false;
+      if(button.dataset.trendTemperature===unknownTemperature){
+        button.hidden=!runs.some(run=>run.temperature_label==null);
+      }
+    }
+    const legend=[...box.querySelectorAll('[data-drift-series]')];
+    const paces=runs.map(r=>r.pace);
+    const defaultFaster=285,defaultSlower=305;
+    const min=Math.floor(Math.min(defaultFaster,...paces));
+    const max=Math.ceil(Math.max(defaultSlower,...paces));
+    for(const handle of [faster,slower]){
+      handle.min=min;
+      handle.max=max;
+      handle.disabled=false;
+    }
+    faster.value=defaultFaster;
+    slower.value=defaultSlower;
+    for(const button of legend)button.disabled=false;
+    const plot=box.querySelector('.drift-trend-plot');
+    function draw(){
+      const lower=Number(faster.value),upper=Number(slower.value);
+      const position=pace=>100*(pace-min)/(max-min)+'%';
+      rail.style.setProperty('--faster',position(lower));
+      rail.style.setProperty('--slower',position(upper));
+      faster.setAttribute('aria-valuetext',raceMinutes(lower)+' min/km');
+      slower.setAttribute('aria-valuetext',raceMinutes(upper)+' min/km');
+      windowLabel.textContent=`${raceMinutes(lower)}–${raceMinutes(upper)} /km`;
+      const selected=runs.filter(run=>run.pace>=lower&&run.pace<=upper&&
+        (!temperatures.size||temperatures.has(run.temperature_label??unknownTemperature)))
+        .sort((a,b)=>a.day.localeCompare(b.day));
+      if(!selected.length){
+        plot.textContent='No long runs match these filters.';
+        return;
+      }
+      const ts=selected.map(r=>Date.parse(r.day));
+      const first=ts[0],last=ts.at(-1);
+      const x=t=>first===last?50:2+96*(t-first)/(last-first);
+      const spanDays=(last-first)/day;
+      const intervals=Math.min(6,spanDays);
+      const dateTicks=Array.from({length:intervals+1},(_,i)=>
+        first+(intervals?Math.round(i*spanDays/intervals)*day:0));
+      const dateGrid=dateTicks.map(time=>{
+        const position=x(time)+'%';
+        return `<line x1="${position}" x2="${position}" y1="16" y2="144" stroke="currentColor" opacity=".12"/>`;
+      }).join('');
+      const dates=dateTicks.map((time,i)=>{
+        const position=x(time)+'%';
+        const endTick=i===0||i===intervals;
+        const compact=intervals<=3||endTick||i===Math.round(intervals/2);
+        const anchor=!intervals?'middle':i===0?'start':i===intervals?'end':'middle';
+        return `<g class="drift-date-tick">
+          <line x1="${position}" x2="${position}" y1="144" y2="150" stroke="currentColor" opacity=".5"/>
+          <text class="${compact?'':'drift-date-extra'}" x="${position}" y="166" text-anchor="${anchor}">${date(time,endTick)}</text>
+        </g>`;
+      }).join('');
+      const segments=[['reference','First third'],['middle','Middle third'],['final','Final third']];
+      const active=new Set(legend.filter(button=>button.getAttribute('aria-pressed')==='true')
+        .map(button=>button.dataset.driftSeries));
+      function chart(title,unit,series,{includeZero=false,showDates=false}={}){
+        const values=series.flatMap(s=>s.values);
+        const lo=Math.min(...values),hi=Math.max(...values);
+        const low=includeZero?Math.min(0,lo):lo;
+        const high=includeZero?Math.max(0,hi):hi;
+        const step=Math.max(1,Math.ceil((high-low)/4));
+        const bottom=Math.floor(low/step)*step;
+        const top=Math.max(bottom+step,Math.ceil(high/step)*step);
+        const y=value=>16+128*(top-value)/(top-bottom);
+        const grid=Array.from({length:(top-bottom)/step+1},(_,i)=>{
+          const value=bottom+i*step,height=y(value);
+          return `<line x1="0" x2="100%" y1="${height}" y2="${height}" stroke="currentColor" opacity="${value===0?.5:.18}"/>
+            <text x="0" dx="-5" y="${height+4}" text-anchor="end">${value}${unit}</text>`;
+        }).join('');
+        const traces=series.filter(s=>s.visible).map(({key,label,values,format,sectionIndex})=>{
+          const dots=values.map((value,i)=>
+            `<circle cx="${x(ts[i])}%" cy="${y(value)}" r="5.5" stroke="transparent" stroke-width="7" pointer-events="all" data-trend-run="${i}">
+               <title>${label} · ${selected[i].day} · ${raceMinutes(selected[i].section_pace[sectionIndex])}/km · ${format(value)}</title>
+             </circle>`).join('');
+          const line=values.slice(1).map((value,i)=>
+            `<line x1="${x(ts[i])}%" y1="${y(values[i])}" x2="${x(ts[i+1])}%" y2="${y(value)}"
+              stroke="currentColor" stroke-width="1.5" opacity=".65" pointer-events="none"/>`).join('');
+          return `<g class="drift-series ${key}" fill="currentColor">${line}${dots}</g>`;
+        }).join('');
+        return `<div class="canvas"><svg height="${showDates?174:152}" role="img" aria-label="${title}" data-trend-chart>
+          ${grid}${dateGrid}${traces}${showDates?dates:''}
+          <line class="trend-date-cursor" y1="16" y2="144" stroke="currentColor" opacity=".55" visibility="hidden"/>
+        </svg></div>`;
+      }
+      const driftData=segments.slice(1).map(([key,label],i)=>({
+        key,label,sectionIndex:i+1,visible:active.has(key),values:selected.map(run=>100*run[key]),
+        format:value=>driftPercent.format(value/100)+' drift'
+      }));
+      const pulseData=segments.map(([key,label],i)=>({
+        key,label,sectionIndex:i,visible:active.has(key),values:selected.map(run=>run.section_hr[i]),
+        format:value=>fixed(value,0,' bpm')
+      }));
+      plot.innerHTML='<h4>Heart rate drift</h4>'+
+        chart('Long-run heart rate drift by date','%',driftData,{includeZero:true})+
+        '<h4>Average heart rate (bpm)</h4>'+
+        chart('Average heart rate by section and date','',pulseData,{showDates:true})+
+        `<small>${plural(selected.length,'run')}</small>`;
+      const cursors=plot.querySelectorAll('.trend-date-cursor');
+      for(const svg of plot.querySelectorAll('[data-trend-chart]')){
+        svg.onpointermove=event=>{
+          const rect=svg.getBoundingClientRect();
+          if(!rect.width)return;
+          const point=event.target.closest('[data-trend-run]');
+          const position=100*(event.clientX-rect.left)/rect.width;
+          let index=point?Number(point.dataset.trendRun):0;
+          if(!point){
+            for(let i=1;i<ts.length;i++){
+              if(Math.abs(x(ts[i])-position)<Math.abs(x(ts[index])-position))index=i;
+            }
+          }
+          for(const cursor of cursors){
+            const coordinate=x(ts[index])+'%';
+            cursor.setAttribute('x1',coordinate);
+            cursor.setAttribute('x2',coordinate);
+            cursor.setAttribute('visibility','visible');
+          }
+        };
+        svg.onpointerleave=()=>{
+          for(const cursor of cursors)cursor.setAttribute('visibility','hidden');
+        };
+      }
+    }
+    for(const button of temperatureButtons){
+      button.onclick=()=>{
+        const category=button.dataset.trendTemperature;
+        if(!category)temperatures.clear();
+        else if(!temperatures.delete(category))temperatures.add(category);
+        for(const option of temperatureButtons){
+          const value=option.dataset.trendTemperature;
+          option.setAttribute('aria-pressed',value?temperatures.has(value):temperatures.size===0);
+        }
+        draw();
+      };
+    }
+    faster.oninput=()=>{
+      faster.value=Math.min(Number(faster.value),Number(slower.value)-1);
+      draw();
+    };
+    slower.oninput=()=>{
+      slower.value=Math.max(Number(slower.value),Number(faster.value)+1);
+      draw();
+    };
+    for(const button of legend){
+      button.onclick=()=>{
+        button.setAttribute('aria-pressed',button.getAttribute('aria-pressed')==='false');
+        draw();
+      };
+    }
+    draw();
+  }catch{
+    box.querySelector('.drift-trend-plot').textContent='Unable to load the heart rate drift trend.';
+  }
+}
+
 function longRuns(){
   const months=new Map();
   for(const run of data){
@@ -371,7 +613,35 @@ function longRuns(){
     if(!months.has(month))months.set(month,[]);
     months.get(month).push(run);
   }
-  main.innerHTML='<h2>Long runs</h2>'+([...months].map(([month,runs])=>{
+  main.innerHTML=`<h2>Long runs</h2>
+    <section class="drift-trend">
+      <h3>Trends</h3>
+      <div class="drift-trend-controls">
+        <div class="drift-pace-range" role="group" aria-label="Pace range">
+          <div class="row"><b>Pace range</b><output data-trend-window-label></output></div>
+          <div class="drift-pace-rail">
+            <input type="range" data-trend-faster aria-label="Fastest pace" disabled>
+            <input type="range" data-trend-slower aria-label="Slowest pace" disabled>
+          </div>
+        </div>
+        <div class="drift-temperature" role="group" aria-label="Temperature category">
+          <b>Temperature</b>
+          <div class="drift-temperature-options">
+            <button type="button" data-trend-temperature="" aria-pressed="true" disabled>All categories</button>
+            ${['Very cool','Cool','Moderate','Warm','Very warm','Hot','Unknown'].map(label=>
+              `<button type="button" class="temperature" data-band="${label}" data-trend-temperature="${label}"
+                aria-pressed="false" ${label==='Unknown'?'hidden':''} disabled>${label}</button>`).join('')}
+          </div>
+        </div>
+        <div class="drift-trend-legend" role="group" aria-label="Shared trend legend">
+          <button type="button" class="drift-series reference" data-drift-series="reference" aria-pressed="true" disabled>First third</button>
+          <button type="button" class="drift-series middle" data-drift-series="middle" aria-pressed="true" disabled>Middle third</button>
+          <button type="button" class="drift-series final" data-drift-series="final" aria-pressed="true" disabled>Final third</button>
+        </div>
+      </div>
+      <p><small>Whole-run average pace · Drift relative to the first third after the 2 km warm-up</small></p>
+      <div class="drift-trend-plot" aria-live="polite">Loading trend…</div>
+    </section>`+([...months].map(([month,runs])=>{
     const name=new Date(month+'-01').toLocaleDateString('en-GB',{month:'long',timeZone:'UTC'});
     return `<section class="long-runs"><h3>${month.slice(0,4)} - ${name}</h3>
       ${runs.map(r=>`<details class="entry race" data-run="${r.activity_id}">
@@ -382,6 +652,7 @@ function longRuns(){
         </summary><div></div></details>`).join('')}
     </section>`;
   }).join('')||empty('No long runs in this period.'));
+  showDriftTrend(main.querySelector('.drift-trend'));
   for(const entry of main.querySelectorAll('[data-run]')){
     entry.ontoggle=async ()=>{
       if(!entry.open||entry.dataset.loaded)return;
@@ -390,8 +661,10 @@ function longRuns(){
       body.textContent='Loading workout…';
       try{
         const run=await get('/api/long-runs/'+entry.dataset.run);
-        body.innerHTML=longRunStats(run)+routeMap(run.route)+splitDetails(run,true);
-        if(run.route)linkRoute(body,run);
+        const drift=longRunDrift(run);
+        body.innerHTML=longRunStats(run)+routeMap(run.route)+driftChart(drift)+splitDetails(run,true);
+        if(run.route)linkRoute(body,run,drift);
+        else if(drift)linkDistanceCharts(body,drift.length);
       }catch{
         delete entry.dataset.loaded;
         body.textContent='Unable to load workout. Close and reopen to retry.';

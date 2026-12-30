@@ -90,7 +90,7 @@ const demoFetch = (()=>{
       const duration=r.reps?360:speed*Math.min(1,r.distance_m/1000-j);
       const hr=r.reps?151+j*2+r.id%4:r.avg_hr+3*sin(j);
       return {lap:j+1,duration,pace:speed,km:duration/speed,hr,max_hr:round(hr+5),cad:176+j%6,
-        lactate:r.reps&&j%3===2?1.4+j*.32:null,reported:r.reps&&treadmill,temperature_label:r.temperature_label};
+        lactate:r.reps&&j%3===2?1.4+j*.32:null,reported:r.reps&&treadmill,temperature_label:r.temperature_label,section_hr:sections.map(s=>s.hr),section_pace:sections.map(s=>s.pace)};
     });
     if(kind==='laps')return {...r,points,aligned:r.reps};
     const reported=treadmill&&r.reps?points.map((p,j)=>{
@@ -141,6 +141,25 @@ const demoFetch = (()=>{
       markers:series(Math.floor(r.distance_m/1000),i=>[...point((i+1)*1000).slice(0,2),i+1]),
       background:{tiles:[{key:'8/128/128',x:0,y:0}],size:240,url:tile}};
   }
+  function driftPulse(r,fraction){
+    const progression=12-8*(r.id/count)+5*sin(r.id/22)+.28*(286-r.pace);
+    return r.avg_hr+progression*fraction;
+  }
+  function driftTime(r,fraction){
+    return r.timer_s*fraction*(1+.06*(1-fraction));
+  }
+  function driftSections(r){
+    const warmup=2000/r.distance_m,third=(1-warmup)/3;
+    const sections=series(3,i=>{
+      const from=warmup+i*third,to=from+third;
+      const duration=driftTime(r,to)-driftTime(r,from);
+      const midpoint=(from+to)/2;
+      const weightedFraction=midpoint-.01*third**2/(1.06-.12*midpoint);
+      return {pace:1000*duration/(r.distance_m*third),hr:driftPulse(r,weightedFraction)};
+    });
+    const [first]=sections;
+    return sections.map(s=>({...s,drift:1-(first.hr*first.pace)/(s.hr*s.pace)}));
+  }
   function response(url){
     const {pathname,searchParams:q}=new URL(url,'https://demo.invalid');
     const start=q.get('start'),end=q.get('end');
@@ -152,6 +171,12 @@ const demoFetch = (()=>{
       case '/api/training':return weeks(start,end);
       case '/api/training/years':return years;
       case '/api/workouts':return runs.filter(within);
+      case '/api/long-runs/drift':return runs.filter(r=>within(r)&&r.distance_m>18000&&!r.reps).map(r=>{
+        const sections=driftSections(r);
+        const [,middle,last]=sections;
+        return {day:r.day,pace:r.timer_s*1000/r.distance_m,middle:middle.drift,final:last.drift,
+          temperature_label:r.temperature_label,section_hr:sections.map(s=>s.hr),section_pace:sections.map(s=>s.pace)};
+      });
       case '/api/long-runs':return runs.filter(r=>within(r)&&r.distance_m>18000&&!r.reps);
       case '/api/races':return races.filter(within).map(details);
       case '/api/races/bests':return bests;
@@ -160,7 +185,14 @@ const demoFetch = (()=>{
     const r=runs.find(r=>r.id===Number(id));
     if(view==='workouts'&&r)return recording(r,kind);
     if(view==='races'&&r)return {route:route(r)};
-    if(view==='long-runs'&&r)return {...details(r),route:r.place?route(r):null};
+    if(view==='long-runs'&&r){
+      const steps=Math.ceil(r.timer_s/5);
+      const drift_samples=series(steps+1,i=>{
+        const fraction=i/steps;
+        return [r.distance_m*fraction,driftTime(r,fraction),driftPulse(r,fraction)];
+      });
+      return {...details(r),drift_samples,drift_sections:driftSections(r),route:r.place?route(r):null};
+    }
     throw Error('Missing demo fixture for '+pathname);
   }
   return async url=>({ok:true,json:async()=>response(url)});
@@ -175,7 +207,7 @@ new MutationObserver(()=>{
     Training:'Select a week or move the history slider',
     Intervals:'Try the scatter plot layers or compare more workouts',
     Sessions:'Align the recordings at the first rep',
-    'Long runs':'Expand a run and follow the elevation profile',
+    'Long runs':'Explore pace, heart rate and elevation on the same route',
     Races:'Expand a result to explore its course and splits',
     Health:'Switch to 30D for daily readings'
   };
