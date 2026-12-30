@@ -40,7 +40,7 @@ const demoFetch = (()=>{
     const run={id:i+1,activity_id:i+1,processing_id:1,day:date(i),title,description,place: treadmill?null:place,
       environment:treadmill?'treadmill':'outdoors',distance_m,timer_s,elapsed_s:timer_s,pace,avg_hr,
       max_hr:avg_hr+12,avg_cadence_spm:176,feel_raw:i%3?75:100,rpe_raw:race?90:reps?70:40,
-      zones,reps,race,temperature_label:treadmill?'Warm':'Cool'};
+      zones,reps,race,temperature_label:treadmill?'Warm':['Cool','Moderate','Very cool','Warm'][week%4]};
     if(race)Object.assign(run,{category,name,recorded_time_s:timer_s,official_time_s:week===94?null:timer_s-3});
     runs.push(run);
   }
@@ -83,7 +83,7 @@ const demoFetch = (()=>{
   }
   function recording(r,kind){
     const first_rep_s=r.reps?510+r.id%6*30:null;
-    const treadmill=r.environment==='treadmill',warmth=treadmill?21:14;
+    const treadmill=r.environment==='treadmill',warmth=treadmill?24:{'Very cool':11,Cool:15,Moderate:18,Warm:21}[r.temperature_label];
     const pace=j=>232+r.id%9-j*2+2*sin(j+r.id);
     const points=series(r.reps?6:Math.ceil(r.distance_m/1000),j=>{
       const speed=r.reps?pace(j):r.pace+4*cos(j);

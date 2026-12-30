@@ -351,13 +351,15 @@ function bestCards(){
     }).join('')}</div>`;
 }
 function longRunStats(r){
+  const band=esc(r.temperature_label??'');
   const stats=[
     ['Date',date(r.day,true)],['Distance',fixed(r.distance_m/1000,2,' km')],
     ['Running time',clock(r.timer_s)],['Elapsed',clock(r.elapsed_s)],
     ['Avg pace',r.timer_s?raceMinutes(r.timer_s*1000/r.distance_m)+'/km':'—'],
     ['Avg HR',fixed(r.avg_hr,0,' bpm')],['Max HR',fixed(r.max_hr,0,' bpm')],
     ['Avg cadence',fixed(r.avg_cadence_spm,0,' spm')],
-    ['Ascent',fixed(r.ascent_m,0,' m')],['Descent',fixed(r.descent_m,0,' m')]
+    ['Ascent',fixed(r.ascent_m,0,' m')],['Descent',fixed(r.descent_m,0,' m')],
+    ['Temperature',`<span class="temperature" data-band="${band}">${band}</span>`]
   ];
   return `<div class="grid run-stats">${stats.map(([label,value])=>
     `<div><small>${label}</small><br><b>${value}</b></div>`).join('')}</div>`;

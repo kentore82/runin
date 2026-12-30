@@ -247,16 +247,17 @@ def long_run(db, aid):
         return None
     run = db.execute("""
         SELECT activity_id,local_date AS day,distance_m,elapsed_s,timer_s,
-               avg_hr,max_hr,avg_cadence_spm,ascent_m,descent_m
+               avg_hr,max_hr,avg_cadence_spm,ascent_m,descent_m,environment
         FROM activities WHERE activity_id=?
     """, (aid,)).fetchone()
     samples = db.execute("""
-        SELECT distance_m,elapsed_s,hr_bpm,cadence_spm FROM activity_samples
+        SELECT distance_m,elapsed_s,hr_bpm,cadence_spm,temperature_c FROM activity_samples
         WHERE activity_id=? ORDER BY sequence
-    """, (aid,))
+    """, (aid,)).fetchall()
+    _, label = _workout_temperature(run["environment"], (r["temperature_c"] for r in samples))
     parts = kilometre_splits(aid, map(dict, samples))
     source = _split_elevation(db, run, parts, race_window=False)
-    return dict(run, splits=parts, elevation_source=source, route=_route_map(db, aid),
+    return dict(run, temperature_label=label, splits=parts, elevation_source=source, route=_route_map(db, aid),
                 profile=_race_profile(db, aid, race_window=False))
 
 
@@ -386,6 +387,12 @@ _TEMP_THRESHOLDS = {
 _TEMP_LABELS = ("Very cool", "Cool", "Moderate", "Warm", "Very warm", "Hot")
 
 
+def _workout_temperature(environment, readings):
+    valid = [value for value in readings if value is not None]
+    average = fmean(valid) if valid else None
+    return average, _temperature_label(environment, average)
+
+
 def _temperature_label(environment, temperature):
     thresholds = _TEMP_THRESHOLDS.get(environment)
     if thresholds is None or type(temperature) not in (int, float):
@@ -485,9 +492,8 @@ def session(db, aid):
     zones = dict(db.execute("""
         SELECT zone,duration_s FROM activity_zones WHERE activity_id=?
     """, (aid,)))
-    temperatures = [row[4] for row in rows if row[4] is not None]
-    average = fmean(temperatures) if temperatures else None
-    return dict(avg_temperature_c=average, temperature_label=_temperature_label(environment, average),
+    average, label = _workout_temperature(environment, (row[4] for row in rows))
+    return dict(avg_temperature_c=average, temperature_label=label,
                 duration=duration, first_rep_s=first_rep_s, samples=[tuple(row) for row in rows],
                 reported=reported, zones=zones, assumed=bool(assumed),
                 description=description, rpe_raw=rpe, feel_raw=feel)

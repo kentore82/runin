@@ -77,6 +77,20 @@ class DashboardTest(unittest.TestCase):
             self.assertEqual(len(dashboard.long_runs(self.db, self.bounds)), 1)
             self.assertIsNotNone(dashboard.long_run(self.db, 1))
 
+    def test_long_run_temperature_matches_session(self):
+        self.db.execute("UPDATE workouts SET category='long',family=NULL,completed_reps=0")
+        self.db.execute("UPDATE activities SET distance_m=20000")
+        self.assertIsNone(dashboard.long_run(self.db, 1)["temperature_label"])
+        self.db.executemany("""INSERT INTO activity_samples
+            (activity_id,sequence,timestamp_utc,elapsed_s,temperature_c)
+            VALUES(1,?,'t',?,?)""", [(0,0,18),(1,1,None),(2,2,21.8)])
+        for surface, expected in [('outdoors','Moderate'), ('treadmill','Cool')]:
+            self.db.execute("UPDATE activities SET environment=?", (surface,))
+            run = dashboard.long_run(self.db, 1)
+            self.assertEqual(run["temperature_label"], expected)
+            self.assertEqual(run["temperature_label"], dashboard.session(self.db, 1)["temperature_label"])
+            self.assertNotIn("avg_temperature_c", run)
+
     def test_long_runs_filter_and_full_recording(self):
         self.db.execute("UPDATE workouts SET category='easy',family=NULL,completed_reps=0")
         self.db.execute("UPDATE activities SET title='LONG Sunday', distance_m=18000")

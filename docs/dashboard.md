@@ -7,7 +7,7 @@ Open the [local dashboard](http://localhost:8080/) or download the [standalone d
 | Training | Review today's readings, compare annual totals and select a week to see volume and zone distribution. |
 | Intervals | Find up to eight workouts on the same surface. Compare reps and inspect the heart rate versus pace scatter plot. |
 | Sessions | Compare up to four full recordings. Align them at workout start or at the first recognized effort. |
-| Long runs | Expand a monthly entry for the route, elevation profile and kilometre splits. The distance threshold is configurable. |
+| Long runs | Expand a run for the route, elevation profile and kilometre splits. The summary uses the same colour and temperature category as Sessions, based on the whole workout. Missing readings leave the field blank. The distance threshold is configurable. |
 | Races | Filter official results, inspect personal bests and trace the course against the elevation profile. |
 | Health | Change the time range to inspect daily readings or longer-term averages. |
 
