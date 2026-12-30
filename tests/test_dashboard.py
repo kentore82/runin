@@ -91,6 +91,30 @@ class DashboardTest(unittest.TestCase):
             self.assertEqual(run["temperature_label"], dashboard.session(self.db, 1)["temperature_label"])
             self.assertNotIn("avg_temperature_c", run)
 
+    def test_long_run_drift_matches_details_and_uses_whole_run_pace(self):
+        self.db.execute("UPDATE workouts SET category='easy',completed_reps=0")
+        self.db.execute("UPDATE activities SET title='Sunday',distance_m=20000,timer_s=6200")
+        self.db.executemany("""INSERT INTO activity_samples
+            (activity_id,sequence,timestamp_utc,elapsed_s,distance_m,hr_bpm,temperature_c)
+            VALUES(1,?,'t',?,?,?,18)""",
+            [(i,6*i,20*i,140+i/100) for i in range(1001)])
+        trend, = dashboard.long_run_drift_trend(self.db, self.bounds)
+        details = dashboard.long_run(self.db, 1)
+        sections = details["drift_sections"]
+
+        self.assertEqual(trend["pace"], 310)
+        self.assertEqual(sections[0]["pace"], 300)
+        self.assertEqual(trend["temperature_label"], details["temperature_label"])
+        self.assertEqual(trend["section_hr"], [section["hr"] for section in sections])
+        self.assertEqual(trend["section_pace"], [section["pace"] for section in sections])
+        self.assertEqual(trend["middle"], sections[1]["drift"])
+        self.assertEqual(trend["final"], sections[2]["drift"])
+        self.assertAlmostEqual(trend["final"], 1 - 142.5 / 148.5)
+
+        self.db.execute("UPDATE activity_samples SET hr_bpm=NULL WHERE distance_m>=14000")
+        self.assertEqual(dashboard.long_run_drift_trend(self.db, self.bounds), [])
+        self.assertIsNone(dashboard.long_run(self.db, 1)["drift_sections"][2]["drift"])
+
     def test_long_runs_filter_and_full_recording(self):
         self.db.execute("UPDATE workouts SET category='easy',family=NULL,completed_reps=0")
         self.db.execute("UPDATE activities SET title='LONG Sunday', distance_m=18000")

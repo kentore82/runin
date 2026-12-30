@@ -217,6 +217,7 @@ body{max-width:1060px;margin:24px auto;padding:0 14px;background:light-dark(#f9f
 #runin .time-labels text.origin{display:inline;font-weight:600}
 #runin .race-profile{container-type:inline-size;margin:14px 0 6px}
 #runin .race-profile .trace{cursor:default}
+#runin .drift-profile .trace,#runin .drift-profile ~ .race-profile .trace{cursor:crosshair}
 #runin .km-mark line{stroke:currentColor;opacity:.16;stroke-dasharray:2 3}
 #runin .km-mark.major line{opacity:.35;stroke-dasharray:none}
 #runin .km-mark.major text{font-weight:700;fill:var(--sea)}
@@ -280,6 +281,42 @@ body{max-width:1060px;margin:24px auto;padding:0 14px;background:light-dark(#f9f
 #runin .map-controls button:disabled{opacity:.45}
 #runin .route-map output{display:block;margin-top:6px;font-weight:600}
 #runin .route-map ~ .race-profile .trace{cursor:crosshair}
+
+#runin .drift-trend-controls{display:flex;gap:12px;flex-wrap:wrap}
+#runin .drift-trend-plot svg{display:block;width:100%;overflow:visible;fill:currentColor;font-size:11px}
+#runin .drift-series.middle{--series-color:var(--sea)}
+#runin .drift-series.final{--series-color:var(--rust)}
+#runin .drift-trend-plot .drift-series{color:var(--series-color)}
+#runin .drift-trend-legend{display:flex;gap:6px;flex-wrap:wrap}
+#runin .drift-trend-legend button{border:1px solid var(--line);padding:4px 8px}
+#runin .drift-trend-legend button[aria-pressed=true]{color:var(--ink);background:var(--bg)}
+#runin .drift-trend-legend button[aria-pressed=false]{opacity:.65}
+#runin .drift-trend-legend button::before{content:'';display:inline-block;width:.65em;height:.65em;border-radius:50%;background:var(--series-color);margin-right:.45em}
+#runin .drift-pace-range{flex:1 1 220px;max-width:360px}
+#runin .drift-pace-range .row{justify-content:space-between;gap:8px}
+#runin .drift-pace-rail{position:relative;height:30px;--faster:0%;--slower:100%}
+#runin .drift-pace-rail::before{content:'';position:absolute;inset:12px 9px;border-radius:4px;
+  background:linear-gradient(to right,var(--line) var(--faster),var(--sea) var(--faster) var(--slower),var(--line) var(--slower))}
+#runin .drift-pace-rail input{appearance:none;position:absolute;inset:0;width:100%;height:100%;
+  margin:0;background:transparent;pointer-events:none}
+#runin .drift-pace-rail input:focus{z-index:1}
+#runin .drift-pace-rail input::-webkit-slider-thumb{appearance:none;pointer-events:auto;cursor:ew-resize;
+  width:18px;height:18px;border:2px solid var(--sea);border-radius:50%;background:var(--paper)}
+#runin .drift-pace-rail input::-moz-range-thumb{pointer-events:auto;cursor:ew-resize;box-sizing:border-box;
+  width:18px;height:18px;border:2px solid var(--sea);border-radius:50%;background:var(--paper)}
+#runin .drift-trend-plot{container-type:inline-size}
+@container (max-width:560px){
+  #runin .drift-trend-plot .drift-date-extra{display:none}
+}
+
+#runin .drift-temperature{flex:1 1 100%;order:1}
+#runin .drift-temperature-options{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+#runin .drift-temperature-options button{border:1px solid var(--line);padding:4px 8px}
+#runin .drift-temperature-options .temperature[data-band="Unknown"]{--temp-color:#879496}
+#runin .drift-series.reference{--series-color:#6188b7}
+#runin .trend-date-cursor{pointer-events:none}
+
+#runin .drift-trend-plot h4{margin:12px 0 0;font-size:inherit}
 </style>
 <style>#sync-status,#sync{display:none}</style>
 </head>
@@ -392,7 +429,7 @@ const demoFetch = (()=>{
       const duration=r.reps?360:speed*Math.min(1,r.distance_m/1000-j);
       const hr=r.reps?151+j*2+r.id%4:r.avg_hr+3*sin(j);
       return {lap:j+1,duration,pace:speed,km:duration/speed,hr,max_hr:round(hr+5),cad:176+j%6,
-        lactate:r.reps&&j%3===2?1.4+j*.32:null,reported:r.reps&&treadmill,temperature_label:r.temperature_label};
+        lactate:r.reps&&j%3===2?1.4+j*.32:null,reported:r.reps&&treadmill,temperature_label:r.temperature_label,section_hr:sections.map(s=>s.hr),section_pace:sections.map(s=>s.pace)};
     });
     if(kind==='laps')return {...r,points,aligned:r.reps};
     const reported=treadmill&&r.reps?points.map((p,j)=>{
@@ -443,6 +480,25 @@ const demoFetch = (()=>{
       markers:series(Math.floor(r.distance_m/1000),i=>[...point((i+1)*1000).slice(0,2),i+1]),
       background:{tiles:[{key:'8/128/128',x:0,y:0}],size:240,url:tile}};
   }
+  function driftPulse(r,fraction){
+    const progression=12-8*(r.id/count)+5*sin(r.id/22)+.28*(286-r.pace);
+    return r.avg_hr+progression*fraction;
+  }
+  function driftTime(r,fraction){
+    return r.timer_s*fraction*(1+.06*(1-fraction));
+  }
+  function driftSections(r){
+    const warmup=2000/r.distance_m,third=(1-warmup)/3;
+    const sections=series(3,i=>{
+      const from=warmup+i*third,to=from+third;
+      const duration=driftTime(r,to)-driftTime(r,from);
+      const midpoint=(from+to)/2;
+      const weightedFraction=midpoint-.01*third**2/(1.06-.12*midpoint);
+      return {pace:1000*duration/(r.distance_m*third),hr:driftPulse(r,weightedFraction)};
+    });
+    const [first]=sections;
+    return sections.map(s=>({...s,drift:1-(first.hr*first.pace)/(s.hr*s.pace)}));
+  }
   function response(url){
     const {pathname,searchParams:q}=new URL(url,'https://demo.invalid');
     const start=q.get('start'),end=q.get('end');
@@ -454,6 +510,12 @@ const demoFetch = (()=>{
       case '/api/training':return weeks(start,end);
       case '/api/training/years':return years;
       case '/api/workouts':return runs.filter(within);
+      case '/api/long-runs/drift':return runs.filter(r=>within(r)&&r.distance_m>18000&&!r.reps).map(r=>{
+        const sections=driftSections(r);
+        const [,middle,last]=sections;
+        return {day:r.day,pace:r.timer_s*1000/r.distance_m,middle:middle.drift,final:last.drift,
+          temperature_label:r.temperature_label,section_hr:sections.map(s=>s.hr),section_pace:sections.map(s=>s.pace)};
+      });
       case '/api/long-runs':return runs.filter(r=>within(r)&&r.distance_m>18000&&!r.reps);
       case '/api/races':return races.filter(within).map(details);
       case '/api/races/bests':return bests;
@@ -462,7 +524,14 @@ const demoFetch = (()=>{
     const r=runs.find(r=>r.id===Number(id));
     if(view==='workouts'&&r)return recording(r,kind);
     if(view==='races'&&r)return {route:route(r)};
-    if(view==='long-runs'&&r)return {...details(r),route:r.place?route(r):null};
+    if(view==='long-runs'&&r){
+      const steps=Math.ceil(r.timer_s/5);
+      const drift_samples=series(steps+1,i=>{
+        const fraction=i/steps;
+        return [r.distance_m*fraction,driftTime(r,fraction),driftPulse(r,fraction)];
+      });
+      return {...details(r),drift_samples,drift_sections:driftSections(r),route:r.place?route(r):null};
+    }
     throw Error('Missing demo fixture for '+pathname);
   }
   return async url=>({ok:true,json:async()=>response(url)});
@@ -477,7 +546,7 @@ new MutationObserver(()=>{
     Training:'Select a week or move the history slider',
     Intervals:'Try the scatter plot layers or compare more workouts',
     Sessions:'Align the recordings at the first rep',
-    'Long runs':'Expand a run and follow the elevation profile',
+    'Long runs':'Explore pace, heart rate and elevation on the same route',
     Races:'Expand a result to explore its course and splits',
     Health:'Switch to 30D for daily readings'
   };
@@ -1148,13 +1217,40 @@ function visibleTiles(background,zoom,left,top){
   return tiles.join('');
 }
 
-function linkRoute(body,{route,profile}){
+function linkDistanceCharts(body,length,onSelect){
+  const charts=body.querySelectorAll('.race-profile .trace');
+  const clamp=value=>Math.max(0,Math.min(1,value));
+  const lines=[];
+  function update(distance){
+    const x=100*clamp(distance/length)+'%';
+    for(const line of lines){
+      line.setAttribute('visibility','visible');
+      line.setAttribute('x1',x);
+      line.setAttribute('x2',x);
+    }
+  }
+  if(length>0){
+    for(const chart of charts){
+      chart.insertAdjacentHTML('beforeend','<line class="distance-cursor" x1="0" x2="0" visibility="hidden" y1="8" y2="124" stroke="#c32761" stroke-width="2"/>');
+      lines.push(chart.querySelector('.distance-cursor'));
+      chart.onpointerdown=chart.onpointermove=e=>{
+        const rect=chart.getBoundingClientRect();
+        if(!rect.width)return;
+        const distance=length*clamp((e.clientX-rect.left)/rect.width);
+        update(distance);
+        onSelect?.(distance);
+      };
+    }
+  }
+  return update;
+}
+
+function linkRoute(body,{route,profile},drift=null){
   const {paths,markers,background}=route;
   const points=paths.flat().filter(p=>Number.isFinite(p[2]));
   const map=body.querySelector('.route-map'), svg=map.querySelector('svg');
   const tiles=svg.querySelector('.map-tiles'), cursor=svg.querySelector('.route-cursor');
-  const chart=body.querySelector('.race-profile .trace');
-  const length=profile.at(-1)?.[0];
+  const length=profile.at(-1)?.[0]??drift?.length;
   let zoom=1,left=0,top=0,selection=null,drag=null,timer;
   let painted=null;
   const clamp=(v,max)=>Math.max(0,Math.min(max,v));
@@ -1222,24 +1318,22 @@ function linkRoute(body,{route,profile}){
     }
     position();
     const altitude=nearest(profile,p=>Math.abs(p[0]-distance))?.[1];
-    map.querySelector('output').textContent=fixed(distance/1000,2,' km')+' · '+fixed(altitude,0,' m');
-    if(chart){
-      const x=100*clamp(distance/length,1)+'%';
-      const line=chart.querySelector('.distance-cursor');
-      line.setAttribute('visibility','visible');
-      line.setAttribute('x1',x);
-      line.setAttribute('x2',x);
+    const readings=[fixed(distance/1000,2,' km'),fixed(altitude,0,' m')];
+    if(drift){
+      const sample=nearest(drift.points,p=>{
+        if(!p)return Infinity;
+        const gap=Math.abs(p[0]-distance);
+        return gap<=p[3]+1e-6?gap:Infinity;
+      });
+      readings.push(fixed(sample?.[1],0,' bpm'),sample?raceMinutes(sample[2])+'/km':'— /km');
     }
+    map.querySelector('output').textContent=readings.join(' · ');
+    updateCharts(distance);
   }
-  if(chart){
-    chart.insertAdjacentHTML('beforeend','<line class="distance-cursor" x1="0" x2="0" visibility="hidden" y1="8" y2="124" stroke="#c32761" stroke-width="2"/>');
-    chart.onpointerdown=chart.onpointermove=e=>{
-      const rect=chart.getBoundingClientRect();
-      const d=length*clamp((e.clientX-rect.left)/rect.width,1);
-      const point=nearest(points,p=>Math.abs(p[2]-d));
-      highlight(point&&Math.abs(point[2]-d)<50?point:null,d,true);
-    };
-  }
+  const updateCharts=linkDistanceCharts(body,length,distance=>{
+    const point=nearest(points,p=>Math.abs(p[2]-distance));
+    highlight(point&&Math.abs(point[2]-distance)<50?point:null,distance,true);
+  });
   const local=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
   function inspect(e){
     const {x,y}=local(e),km=e.target.closest('[data-km]')?.dataset.km;
@@ -1619,6 +1713,75 @@ function bestCards(){
       </div>`;
     }).join('')}</div>`;
 }
+function longRunDrift({drift_samples:samples=[],drift_sections:sections=[],profile=[],distance_m}){
+  const length=profile.at(-1)?.[0]??distance_m;
+  if(!(length>2000))return null;
+  const step=(length-2000)/3;
+  const bounds=[2000,2000+step,2000+2*step,length];
+  const points=[];
+  let previous;
+  for(const [distance,time,hr] of samples){
+    if(!Number.isFinite(distance)||!Number.isFinite(time))continue;
+    const current=[distance,time,hr];
+    if(previous){
+      const [from,start,bpm]=previous,dt=time-start,span=distance-from;
+      if(dt>0&&dt<=10&&span>0&&span/dt<=12&&hr>0&&bpm>0){
+        const pace=1000*dt/span;
+        points.push([(from+distance)/2,(bpm+hr)/2,pace,span/2]);
+      }else if(points.length&&points.at(-1)!==null)points.push(null);
+    }
+    previous=current;
+  }
+  if(!points.length)return null;
+  return {length,bounds,points,drift:sections.slice(1).map(s=>s.drift),averages:sections};
+}
+
+const driftPercent=new Intl.NumberFormat('en',{style:'percent',signDisplay:'exceptZero',
+  minimumFractionDigits:1,maximumFractionDigits:1});
+function driftChart(drift){
+  if(!drift)return '';
+  const {length,bounds,points,averages}=drift;
+  const x=d=>100*d/length;
+  const bands=bounds.slice(0,-1).map((d,i)=>
+    `<rect x="${x(d)}" width="${x(bounds[i+1])-x(d)}" y="8" height="116"
+      fill="${['var(--sea)','var(--rust)','var(--sea)'][i]}" opacity="${i===2?.2:.1}"/>`).join('');
+  const charts=[['Heart rate (bpm)',1,8,46,'var(--rust)'],['Pace (min/km)',2,82,124,'var(--sea)']];
+  const paths=charts.map(([,index,top,bottom,color])=>{
+    let low=Infinity,high=-Infinity;
+    for(const point of points){
+      if(point){low=Math.min(low,point[index]);high=Math.max(high,point[index]);}
+    }
+    const y=v=>bottom-4-(bottom-top-20)*(v-low)/Math.max(1,high-low);
+    let path='',move=true;
+    for(const point of points){
+      if(!point){move=true;continue;}
+      path+=(move?'M':'L')+x(point[0]).toFixed(4)+' '+y(point[index]).toFixed(2);
+      move=false;
+    }
+    return `<path d="${path}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  }).join('');
+  const labels=bounds.slice(0,-1).map((_,i)=>{
+    const average=averages[i];
+    const centre=x((bounds[i]+bounds[i+1])/2)+'%';
+    const value=drift.drift[i-1];
+    const heading=i===0?'Reference':value==null?'Drift —':driftPercent.format(value)+' drift';
+    const pace=average?.pace!=null?raceMinutes(average.pace)+'/km':'— /km';
+    const hr=fixed(average?.hr,0,' bpm');
+    return `<text text-anchor="middle" pointer-events="none">
+      <tspan x="${centre}" y="55" font-weight="700">${heading}</tspan>
+      <tspan x="${centre}" y="68">${pace}</tspan>
+      <tspan x="${centre}" y="81">${hr}</tspan>
+    </text>`;
+  }).join('');
+  return `<div class="race-profile drift-profile">
+    <div class="row"><b>Pace and heart rate</b><small>Drift relative to the first third after the 2 km warm-up</small></div>
+    <div class="canvas"><svg class="trace" height="152" role="img" aria-label="Pace and heart rate by distance">
+      <svg height="124" viewBox="0 0 100 124" preserveAspectRatio="none">${bands}${paths}</svg>
+      ${labels}
+      ${charts.map(([label,,,,color],i)=>`<text x="6" y="${21+74*i}" fill="${color}">${label}</text>`).join('')}
+    </svg></div></div>`;
+}
+
 function longRunStats(r){
   const band=esc(r.temperature_label??'');
   const stats=[
@@ -1633,6 +1796,179 @@ function longRunStats(r){
   return `<div class="grid run-stats">${stats.map(([label,value])=>
     `<div><small>${label}</small><br><b>${value}</b></div>`).join('')}</div>`;
 }
+async function showDriftTrend(box){
+  try{
+    const runs=await get('/api/long-runs/drift?start='+start+'&end='+end);
+    if(!box.isConnected)return;
+    if(!runs.length){
+      box.querySelector('.drift-trend-plot').textContent='No long runs with enough pulse and pace data in this period.';
+      return;
+    }
+    const rail=box.querySelector('.drift-pace-rail');
+    const faster=rail.querySelector('[data-trend-faster]');
+    const slower=rail.querySelector('[data-trend-slower]');
+    const windowLabel=box.querySelector('[data-trend-window-label]');
+    const temperatureButtons=[...box.querySelectorAll('[data-trend-temperature]')];
+    const unknownTemperature='Unknown';
+    const temperatures=new Set();
+    for(const button of temperatureButtons){
+      button.disabled=false;
+      if(button.dataset.trendTemperature===unknownTemperature){
+        button.hidden=!runs.some(run=>run.temperature_label==null);
+      }
+    }
+    const legend=[...box.querySelectorAll('[data-drift-series]')];
+    const paces=runs.map(r=>r.pace);
+    const defaultFaster=285,defaultSlower=305;
+    const min=Math.floor(Math.min(defaultFaster,...paces));
+    const max=Math.ceil(Math.max(defaultSlower,...paces));
+    for(const handle of [faster,slower]){
+      handle.min=min;
+      handle.max=max;
+      handle.disabled=false;
+    }
+    faster.value=defaultFaster;
+    slower.value=defaultSlower;
+    for(const button of legend)button.disabled=false;
+    const plot=box.querySelector('.drift-trend-plot');
+    function draw(){
+      const lower=Number(faster.value),upper=Number(slower.value);
+      const position=pace=>100*(pace-min)/(max-min)+'%';
+      rail.style.setProperty('--faster',position(lower));
+      rail.style.setProperty('--slower',position(upper));
+      faster.setAttribute('aria-valuetext',raceMinutes(lower)+' min/km');
+      slower.setAttribute('aria-valuetext',raceMinutes(upper)+' min/km');
+      windowLabel.textContent=`${raceMinutes(lower)}–${raceMinutes(upper)} /km`;
+      const selected=runs.filter(run=>run.pace>=lower&&run.pace<=upper&&
+        (!temperatures.size||temperatures.has(run.temperature_label??unknownTemperature)))
+        .sort((a,b)=>a.day.localeCompare(b.day));
+      if(!selected.length){
+        plot.textContent='No long runs match these filters.';
+        return;
+      }
+      const ts=selected.map(r=>Date.parse(r.day));
+      const first=ts[0],last=ts.at(-1);
+      const x=t=>first===last?50:2+96*(t-first)/(last-first);
+      const spanDays=(last-first)/day;
+      const intervals=Math.min(6,spanDays);
+      const dateTicks=Array.from({length:intervals+1},(_,i)=>
+        first+(intervals?Math.round(i*spanDays/intervals)*day:0));
+      const dateGrid=dateTicks.map(time=>{
+        const position=x(time)+'%';
+        return `<line x1="${position}" x2="${position}" y1="16" y2="144" stroke="currentColor" opacity=".12"/>`;
+      }).join('');
+      const dates=dateTicks.map((time,i)=>{
+        const position=x(time)+'%';
+        const endTick=i===0||i===intervals;
+        const compact=intervals<=3||endTick||i===Math.round(intervals/2);
+        const anchor=!intervals?'middle':i===0?'start':i===intervals?'end':'middle';
+        return `<g class="drift-date-tick">
+          <line x1="${position}" x2="${position}" y1="144" y2="150" stroke="currentColor" opacity=".5"/>
+          <text class="${compact?'':'drift-date-extra'}" x="${position}" y="166" text-anchor="${anchor}">${date(time,endTick)}</text>
+        </g>`;
+      }).join('');
+      const segments=[['reference','First third'],['middle','Middle third'],['final','Final third']];
+      const active=new Set(legend.filter(button=>button.getAttribute('aria-pressed')==='true')
+        .map(button=>button.dataset.driftSeries));
+      function chart(title,unit,series,{includeZero=false,showDates=false}={}){
+        const values=series.flatMap(s=>s.values);
+        const lo=Math.min(...values),hi=Math.max(...values);
+        const low=includeZero?Math.min(0,lo):lo;
+        const high=includeZero?Math.max(0,hi):hi;
+        const step=Math.max(1,Math.ceil((high-low)/4));
+        const bottom=Math.floor(low/step)*step;
+        const top=Math.max(bottom+step,Math.ceil(high/step)*step);
+        const y=value=>16+128*(top-value)/(top-bottom);
+        const grid=Array.from({length:(top-bottom)/step+1},(_,i)=>{
+          const value=bottom+i*step,height=y(value);
+          return `<line x1="0" x2="100%" y1="${height}" y2="${height}" stroke="currentColor" opacity="${value===0?.5:.18}"/>
+            <text x="0" dx="-5" y="${height+4}" text-anchor="end">${value}${unit}</text>`;
+        }).join('');
+        const traces=series.filter(s=>s.visible).map(({key,label,values,format,sectionIndex})=>{
+          const dots=values.map((value,i)=>
+            `<circle cx="${x(ts[i])}%" cy="${y(value)}" r="5.5" stroke="transparent" stroke-width="7" pointer-events="all" data-trend-run="${i}">
+               <title>${label} · ${selected[i].day} · ${raceMinutes(selected[i].section_pace[sectionIndex])}/km · ${format(value)}</title>
+             </circle>`).join('');
+          const line=values.slice(1).map((value,i)=>
+            `<line x1="${x(ts[i])}%" y1="${y(values[i])}" x2="${x(ts[i+1])}%" y2="${y(value)}"
+              stroke="currentColor" stroke-width="1.5" opacity=".65" pointer-events="none"/>`).join('');
+          return `<g class="drift-series ${key}" fill="currentColor">${line}${dots}</g>`;
+        }).join('');
+        return `<div class="canvas"><svg height="${showDates?174:152}" role="img" aria-label="${title}" data-trend-chart>
+          ${grid}${dateGrid}${traces}${showDates?dates:''}
+          <line class="trend-date-cursor" y1="16" y2="144" stroke="currentColor" opacity=".55" visibility="hidden"/>
+        </svg></div>`;
+      }
+      const driftData=segments.slice(1).map(([key,label],i)=>({
+        key,label,sectionIndex:i+1,visible:active.has(key),values:selected.map(run=>100*run[key]),
+        format:value=>driftPercent.format(value/100)+' drift'
+      }));
+      const pulseData=segments.map(([key,label],i)=>({
+        key,label,sectionIndex:i,visible:active.has(key),values:selected.map(run=>run.section_hr[i]),
+        format:value=>fixed(value,0,' bpm')
+      }));
+      plot.innerHTML='<h4>Heart rate drift</h4>'+
+        chart('Long-run heart rate drift by date','%',driftData,{includeZero:true})+
+        '<h4>Average heart rate (bpm)</h4>'+
+        chart('Average heart rate by section and date','',pulseData,{showDates:true})+
+        `<small>${plural(selected.length,'run')}</small>`;
+      const cursors=plot.querySelectorAll('.trend-date-cursor');
+      for(const svg of plot.querySelectorAll('[data-trend-chart]')){
+        svg.onpointermove=event=>{
+          const rect=svg.getBoundingClientRect();
+          if(!rect.width)return;
+          const point=event.target.closest('[data-trend-run]');
+          const position=100*(event.clientX-rect.left)/rect.width;
+          let index=point?Number(point.dataset.trendRun):0;
+          if(!point){
+            for(let i=1;i<ts.length;i++){
+              if(Math.abs(x(ts[i])-position)<Math.abs(x(ts[index])-position))index=i;
+            }
+          }
+          for(const cursor of cursors){
+            const coordinate=x(ts[index])+'%';
+            cursor.setAttribute('x1',coordinate);
+            cursor.setAttribute('x2',coordinate);
+            cursor.setAttribute('visibility','visible');
+          }
+        };
+        svg.onpointerleave=()=>{
+          for(const cursor of cursors)cursor.setAttribute('visibility','hidden');
+        };
+      }
+    }
+    for(const button of temperatureButtons){
+      button.onclick=()=>{
+        const category=button.dataset.trendTemperature;
+        if(!category)temperatures.clear();
+        else if(!temperatures.delete(category))temperatures.add(category);
+        for(const option of temperatureButtons){
+          const value=option.dataset.trendTemperature;
+          option.setAttribute('aria-pressed',value?temperatures.has(value):temperatures.size===0);
+        }
+        draw();
+      };
+    }
+    faster.oninput=()=>{
+      faster.value=Math.min(Number(faster.value),Number(slower.value)-1);
+      draw();
+    };
+    slower.oninput=()=>{
+      slower.value=Math.max(Number(slower.value),Number(faster.value)+1);
+      draw();
+    };
+    for(const button of legend){
+      button.onclick=()=>{
+        button.setAttribute('aria-pressed',button.getAttribute('aria-pressed')==='false');
+        draw();
+      };
+    }
+    draw();
+  }catch{
+    box.querySelector('.drift-trend-plot').textContent='Unable to load the heart rate drift trend.';
+  }
+}
+
 function longRuns(){
   const months=new Map();
   for(const run of data){
@@ -1640,7 +1976,35 @@ function longRuns(){
     if(!months.has(month))months.set(month,[]);
     months.get(month).push(run);
   }
-  main.innerHTML='<h2>Long runs</h2>'+([...months].map(([month,runs])=>{
+  main.innerHTML=`<h2>Long runs</h2>
+    <section class="drift-trend">
+      <h3>Trends</h3>
+      <div class="drift-trend-controls">
+        <div class="drift-pace-range" role="group" aria-label="Pace range">
+          <div class="row"><b>Pace range</b><output data-trend-window-label></output></div>
+          <div class="drift-pace-rail">
+            <input type="range" data-trend-faster aria-label="Fastest pace" disabled>
+            <input type="range" data-trend-slower aria-label="Slowest pace" disabled>
+          </div>
+        </div>
+        <div class="drift-temperature" role="group" aria-label="Temperature category">
+          <b>Temperature</b>
+          <div class="drift-temperature-options">
+            <button type="button" data-trend-temperature="" aria-pressed="true" disabled>All categories</button>
+            ${['Very cool','Cool','Moderate','Warm','Very warm','Hot','Unknown'].map(label=>
+              `<button type="button" class="temperature" data-band="${label}" data-trend-temperature="${label}"
+                aria-pressed="false" ${label==='Unknown'?'hidden':''} disabled>${label}</button>`).join('')}
+          </div>
+        </div>
+        <div class="drift-trend-legend" role="group" aria-label="Shared trend legend">
+          <button type="button" class="drift-series reference" data-drift-series="reference" aria-pressed="true" disabled>First third</button>
+          <button type="button" class="drift-series middle" data-drift-series="middle" aria-pressed="true" disabled>Middle third</button>
+          <button type="button" class="drift-series final" data-drift-series="final" aria-pressed="true" disabled>Final third</button>
+        </div>
+      </div>
+      <p><small>Whole-run average pace · Drift relative to the first third after the 2 km warm-up</small></p>
+      <div class="drift-trend-plot" aria-live="polite">Loading trend…</div>
+    </section>`+([...months].map(([month,runs])=>{
     const name=new Date(month+'-01').toLocaleDateString('en-GB',{month:'long',timeZone:'UTC'});
     return `<section class="long-runs"><h3>${month.slice(0,4)} - ${name}</h3>
       ${runs.map(r=>`<details class="entry race" data-run="${r.activity_id}">
@@ -1651,6 +2015,7 @@ function longRuns(){
         </summary><div></div></details>`).join('')}
     </section>`;
   }).join('')||empty('No long runs in this period.'));
+  showDriftTrend(main.querySelector('.drift-trend'));
   for(const entry of main.querySelectorAll('[data-run]')){
     entry.ontoggle=async ()=>{
       if(!entry.open||entry.dataset.loaded)return;
@@ -1659,8 +2024,10 @@ function longRuns(){
       body.textContent='Loading workout…';
       try{
         const run=await get('/api/long-runs/'+entry.dataset.run);
-        body.innerHTML=longRunStats(run)+routeMap(run.route)+splitDetails(run,true);
-        if(run.route)linkRoute(body,run);
+        const drift=longRunDrift(run);
+        body.innerHTML=longRunStats(run)+routeMap(run.route)+driftChart(drift)+splitDetails(run,true);
+        if(run.route)linkRoute(body,run,drift);
+        else if(drift)linkDistanceCharts(body,drift.length);
       }catch{
         delete entry.dataset.loaded;
         body.textContent='Unable to load workout. Close and reopen to retry.';

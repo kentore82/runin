@@ -142,9 +142,9 @@ _INTERVAL_TITLE = re.compile(r"\bintervall?(?:s|er|økt)?\b|\b\d+\s*[x×]\s*(?:n
 _RECOVERY = re.compile(r"\bp\s*\d{1,3}(?:/\d{1,3})*\s*s\b", re.I)
 
 
-def _long_run_rows(db, condition, params):
+def _long_run_rows(db, condition, params, *, include_trend_fields=False):
     rows = db.execute(f"""
-        SELECT a.activity_id,a.title,a.local_date AS day,a.description,a.distance_m
+        SELECT a.activity_id,a.title,a.local_date AS day,a.description,a.distance_m,a.timer_s,a.environment
         FROM activities a LEFT JOIN workouts w USING(activity_id)
         WHERE a.distance_m > ? AND {condition}
           AND coalesce(w.category,'') NOT IN ('intervals','reference')
@@ -155,11 +155,70 @@ def _long_run_rows(db, condition, params):
         title = row["title"] or ""
         if _INTERVAL_TITLE.search(title) or _RECOVERY.search(title + " " + (row["description"] or "")):
             continue
-        yield dict(row, title=title or "Untitled run")
+        run = dict(row, title=title or "Untitled run")
+        if not include_trend_fields:
+            del run["timer_s"], run["environment"]
+        yield run
 
 
 def long_runs(db, bounds):
     return list(_long_run_rows(db, "a.local_date BETWEEN ? AND ?", bounds))
+
+
+def _drift_sections(samples, length):
+    if not length or length <= 2000:
+        return []
+    step = (length - 2000) / 3
+    bounds = [2000, 2000 + step, 2000 + 2 * step, length]
+    totals = [[0.0, 0.0, 0.0] for _ in range(3)]
+    previous = None
+    for distance, time, hr in samples:
+        if distance is None or time is None:
+            continue
+        if previous is not None:
+            start, start_time, start_hr = previous
+            dt, span = time - start_time, distance - start
+            if 0 < dt <= 10 and 0 < span <= 12 * dt and hr and start_hr and min(hr, start_hr) > 0:
+                for i, (lower, upper) in enumerate(zip(bounds, bounds[1:])):
+                    left, right = max(start, lower), min(distance, upper)
+                    if left >= right:
+                        continue
+                    seconds = dt * (right - left) / span
+                    pulse = start_hr + (hr - start_hr) * ((left + right) / 2 - start) / span
+                    totals[i][0] += right - left
+                    totals[i][1] += seconds
+                    totals[i][2] += seconds * pulse
+        previous = (distance, time, hr)
+    efficiency = [metres / pulse if metres >= .9 * step else None for metres, _, pulse in totals]
+    reference = efficiency[0]
+    return [
+        dict(pace=1000 * seconds / metres if metres else None,
+             hr=pulse / seconds if seconds else None,
+             drift=1 - value / reference if reference and value else None)
+        for (metres, seconds, pulse), value in zip(totals, efficiency)
+    ]
+
+
+def long_run_drift_trend(db, bounds):
+    runs = _long_run_rows(db, "a.local_date BETWEEN ? AND ?", bounds, include_trend_fields=True)
+    result = []
+    for run in runs:
+        if not run["timer_s"] or run["timer_s"] <= 0:
+            continue
+        samples = db.execute("""
+            SELECT distance_m,elapsed_s,hr_bpm,temperature_c FROM activity_samples
+            WHERE activity_id=? ORDER BY sequence
+        """, (run["activity_id"],)).fetchall()
+        length = max((r["distance_m"] for r in samples if r["distance_m"] is not None), default=0)
+        sections = _drift_sections((r[:3] for r in samples), length)
+        if not sections or any(section["drift"] is None for section in sections):
+            continue
+        _, label = _workout_temperature(run["environment"], (r["temperature_c"] for r in samples))
+        result.append(dict(temperature_label=label, day=run["day"], pace=1000 * run["timer_s"] / run["distance_m"],
+                           middle=sections[1]["drift"], final=sections[2]["drift"],
+                           section_hr=[section["hr"] for section in sections],
+                           section_pace=[section["pace"] for section in sections]))
+    return result
 
 
 def _map_tiles(cx, cy, scale):
@@ -257,8 +316,11 @@ def long_run(db, aid):
     _, label = _workout_temperature(run["environment"], (r["temperature_c"] for r in samples))
     parts = kilometre_splits(aid, map(dict, samples))
     source = _split_elevation(db, run, parts, race_window=False)
+    profile = _race_profile(db, aid, race_window=False)
+    drift_samples = [(r["distance_m"], r["elapsed_s"], r["hr_bpm"]) for r in samples]
+    length = max((d for d, _, _ in drift_samples if d is not None), default=0)
     return dict(run, temperature_label=label, splits=parts, elevation_source=source, route=_route_map(db, aid),
-                profile=_race_profile(db, aid, race_window=False))
+                profile=profile, drift_samples=drift_samples, drift_sections=_drift_sections(drift_samples, length))
 
 
 def race_bests(db):

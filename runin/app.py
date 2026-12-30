@@ -104,6 +104,8 @@ def observations(view, start, end):
         if view == "training":
             return weeks(db, start, end)
         db.row_factory = sqlite3.Row
+        if view == "long-run-drift":
+            return dashboard.long_run_drift_trend(db, (start.isoformat(), end.isoformat()))
         if view == "long-runs":
             runs = dashboard.long_runs(db, (start.isoformat(), end.isoformat()))
             gps = (r["activity_id"] for r in runs if db.execute("""
@@ -181,6 +183,11 @@ def _workout_detail(activity_id, projection):
 @app.get("/api/long-runs")
 def long_runs(start: date, end: date):
     return observations("long-runs", start, end)
+
+
+@app.get("/api/long-runs/drift")
+def long_run_drift(start: date, end: date):
+    return observations("long-run-drift", start, end)
 
 
 @app.get("/api/long-runs/{activity_id}")
