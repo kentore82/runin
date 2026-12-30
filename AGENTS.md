@@ -13,6 +13,17 @@ Keep the standalone demo current with dashboard changes. Update the fictional fi
 - Use GitHub Issues to track outstanding work.
 - Ensure that a new Codex session can understand the project and continue development without access to previous conversations.
 
+## Before committing or pushing
+
+Review the items relevant to the change. Keep each rule in one place and link to it from the other guides.
+
+- Update `README.md` for new features, setup, configuration and recovery changes. Describe controls and user-visible behaviour in `docs/dashboard.md`.
+- Record calculation rules, units, thresholds and handling of missing data in `docs/reference.md`. Check the examples against the implementation and tests.
+- Update `docs/database.md` for schema changes and `docs/design.md` for architectural decisions and their rationale.
+- Record shipped milestones in `docs/progress.md`. Update `docs/handoff.md` when a future session needs new context, entry points or verification steps.
+- For dashboard changes rebuild and check the demo as described above. Exercise the changed flow with fictional data.
+- Check links, review the diff for private data and run relevant tests. Reference related GitHub issues in the commit or pull request. Use `Closes #N` only when all acceptance criteria are met.
+
 ## GitHub issue labels
 
 When creating an issue, apply the label that best describes the work.

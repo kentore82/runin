@@ -8,6 +8,7 @@ Start at activities for runs or daily_health for calendar days. Join by local da
 
 - **Sessions** uses native sensor records when available. The [legacy trace](../runin/dashboard.py) trims recognized runs to the work block, resets time, rounds pace and omits temperature. The session endpoint returns the full stream and keeps device speed separate from reported treadmill pace.
 - **Intervals** uses mean_hr and mean_cadence_spm from the same work window. Unparsed runs retain whole-lap means.
+- **Long runs** reads `distance_m`, `elapsed_s`, `hr_bpm` and `temperature_c` from [activity_samples](#activity_samples) in sequence order. The API calculates [drift and temperature](reference.md#heart-rate-drift) on request. The pace filter uses `activities.timer_s` and `activities.distance_m`.
 - **Training** shows zone aggregates. Sessions reads the same full-workout totals for Workout details, including Unknown.
 - **Available beyond the charts** are record-level power, ground contact, vertical motion, step length, balance, position, altitude and respiration, timer events and individual HRV readings. Keep private coordinates, free text and JSON out of public outputs.
 

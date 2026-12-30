@@ -10,3 +10,6 @@ The initial dashboard supports local Garmin imports, training and health trends,
 - Linked route maps and elevation profiles for long runs and races.
 - [Optional environment settings](../README.md#optional-settings) for sync, map tiles and workout filtering.
 - A [standalone demo](demo.html) built from the dashboard interface and fictional examples.
+- Shared watch temperature categories in Sessions and Long runs ([#7](https://github.com/kentore82/runin/issues/7)).
+- Long-run heart rate drift and section averages with pace and temperature filters ([#9](https://github.com/kentore82/runin/pull/9)).
+- Rolling calendar filters for one, three or five months and one year, plus All time ([74467dd](https://github.com/kentore82/runin/commit/74467dd)).

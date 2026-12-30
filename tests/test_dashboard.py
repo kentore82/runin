@@ -111,6 +111,12 @@ class DashboardTest(unittest.TestCase):
         self.assertEqual(trend["final"], sections[2]["drift"])
         self.assertAlmostEqual(trend["final"], 1 - 142.5 / 148.5)
 
+        self.db.execute("UPDATE activities SET environment='treadmill'")
+        self.assertEqual(dashboard.long_run_drift_trend(self.db, self.bounds), [])
+        self.assertEqual(len(dashboard.long_runs(self.db, self.bounds)), 1)
+        self.assertEqual(dashboard.long_run(self.db, 1)["drift_sections"], sections)
+
+        self.db.execute("UPDATE activities SET environment='outdoors'")
         self.db.execute("UPDATE activity_samples SET hr_bpm=NULL WHERE distance_m>=14000")
         self.assertEqual(dashboard.long_run_drift_trend(self.db, self.bounds), [])
         self.assertIsNone(dashboard.long_run(self.db, 1)["drift_sections"][2]["drift"])

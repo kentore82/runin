@@ -203,6 +203,8 @@ def long_run_drift_trend(db, bounds):
     runs = _long_run_rows(db, "a.local_date BETWEEN ? AND ?", bounds, include_trend_fields=True)
     result = []
     for run in runs:
+        if run["environment"] == "treadmill":
+            continue
         if not run["timer_s"] or run["timer_s"] <= 0:
             continue
         samples = db.execute("""

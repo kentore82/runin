@@ -171,7 +171,7 @@ const demoFetch = (()=>{
       case '/api/training':return weeks(start,end);
       case '/api/training/years':return years;
       case '/api/workouts':return runs.filter(within);
-      case '/api/long-runs/drift':return runs.filter(r=>within(r)&&r.distance_m>18000&&!r.reps).map(r=>{
+      case '/api/long-runs/drift':return runs.filter(r=>within(r)&&r.environment!=='treadmill'&&r.distance_m>18000&&!r.reps).map(r=>{
         const sections=driftSections(r);
         const [,middle,last]=sections;
         return {day:r.day,pace:r.timer_s*1000/r.distance_m,middle:middle.drift,final:last.drift,

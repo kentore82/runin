@@ -15,7 +15,7 @@ To use the demo offline, choose **Download raw file** on GitHub and open the HTM
 | Training | Check today’s resting heart rate, HRV and sleep score. Compare annual totals and weekly time in zones. |
 | Intervals | Compare up to eight workouts rep by rep. Explore pace, heart rate and lactate on a linked scatter plot. |
 | Sessions | Overlay up to four full recordings. Align the first rep to compare efforts after different warm-ups. |
-| Long runs | Browse by month, trace the route and inspect each kilometre on the elevation profile. |
+| Long runs | Compare heart rate drift at similar paces and temperatures. Explore each run on linked maps and charts. |
 | Races | Find official personal bests, compare 5 km splits and review climbs and descents. |
 | Health | Explore sleep, stress, resting heart rate and HRV over time. |
 
@@ -27,6 +27,8 @@ To use the demo offline, choose **Download raw file** on GitHub and open the HTM
 </details>
 
 One Docker container serves the dashboard and imports Garmin data using read-only requests. Two SQLite files hold the archive and processed data. See the [architecture](docs/design.md) and [release notes](docs/progress.md).
+
+Use **1M, 3M, 5M, 1Y** or **All time** across the six tabs. The [dashboard guide](docs/dashboard.md#date-ranges) explains calendar boundaries and which summaries always use the full history.
 
 ## Privacy
 
@@ -242,6 +244,14 @@ Pace uses 1,000 divided by positive watch speed in m/s. Dashed treadmill segment
 
 The read-only endpoint `/api/workouts/{activity_id}/session` returns sample arrays in the order elapsed seconds, HR (bpm), speed (m/s), cadence (steps/min) and temperature (°C). The field `first_rep_s` gives seconds from workout start to the first identified rep or null. Reported segments contain start, end and seconds/km. The session response includes zone durations in seconds, description and raw ratings. It excludes positions.
 
+## Long runs
+
+Open [Long runs](http://localhost:8080/#long-runs) to browse runs by month. Runs must exceed `RUNIN_LONG_RUN_KM` (18 km by default). The filter excludes interval and reference sessions, completed reps and common interval or recovery notation. Qualifying races can also appear here.
+
+**Trends** excludes treadmill runs. Use it to compare heart rate drift and average heart rate at similar whole-run paces. Adjust the pace range and select one or more watch temperature categories. These controls filter the charts independently of the monthly list.
+
+Expand a run to see its [temperature category](docs/reference.md#watch-temperature), kilometre splits and pace and heart rate charts. For GPS runs, zoom or drag the map and move over the route or elevation profile to inspect the same distance. Drift compares the middle and final thirds with the first third after a 2 km warm-up. See [how drift is calculated](docs/reference.md#heart-rate-drift) for an example and data quality requirements.
+
 ## Weekly history
 
 Distance and time share ISO week numbers and seasonal bands. Both bars show the same weekly distance proportions at 60, 100, 120 and 140 km. Colour segments in the time chart are proportional guides, not measured times at each distance. Thursday determines the season of each week.
@@ -264,11 +274,11 @@ For 10K, half marathon and marathon races, the 5 km split column shows the prece
 
 Processing includes workout classification, intervals, recovery, pace and lactate extraction, and race results and splits. In container logs `analysis.result` reports the structure classification and separate quality flags. Use only linked lactate observations and verified or sufficiently inferred comparable workouts. Never treat a missing value as zero.
 
-For interval calculations see [FIT validation](docs/reference.md#fit-validation) for boundary and cadence conventions.
+See the [calculation reference](docs/reference.md) for interval boundaries, cadence, watch temperature and heart rate drift.
 
 ## Continue on another computer
 
-Read [the project handoff](docs/handoff.md), [v1 technical design](docs/design.md), [dashboard decisions](docs/dashboard.md) and [reference protocol](docs/reference.md). Open the [standalone demo](docs/demo.html) locally in a browser. No server or credentials are needed.
+Read [the project handoff](docs/handoff.md), [architecture](docs/design.md), [dashboard guide](docs/dashboard.md) and [calculation reference](docs/reference.md). Open the [standalone demo](docs/demo.html) locally in a browser. No server or credentials are needed.
 
 For Garmin access, create a fresh local .env from .env.example with owner-only permissions and transfer the key via your password manager.
 
