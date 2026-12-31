@@ -3,6 +3,8 @@ import re
 import sqlite3
 from bisect import bisect_right
 from collections import defaultdict
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from statistics import fmean
 from math import asinh, ceil, floor, hypot, log2, pi, radians, tan
 
@@ -14,24 +16,40 @@ def form(db, bounds):
     efforts = defaultdict(list)
     for row in db.execute("""
         SELECT i.activity_id, i.rep, i.block, i.effective_pace_s_km AS pace,
-               i.duration_s, i.mean_hr AS hr, i.mean_cadence_spm AS cadence,
+               i.recorded_pace_s_km, i.duration_s, i.mean_hr AS hr, i.max_hr,
+               i.mean_cadence_spm AS cadence, a.environment,
+               json_extract(lap.fields_json, '$.avg_temperature') AS temperature,
                i.recovery_s, i.nominal_recovery_s, i.recovery_deviation,
                (SELECT l.mmol_l FROM lactate_measurements l
                 WHERE l.activity_id=i.activity_id AND l.rep=i.rep AND l.status='linked') AS lactate
-        FROM workout_intervals i JOIN activities a USING(activity_id)
+        FROM workout_intervals i JOIN activities a ON a.activity_id=i.activity_id
+        LEFT JOIN activity_laps lap ON lap.activity_id=i.activity_id AND lap.lap_number=i.lap_number
         WHERE a.local_date BETWEEN ? AND ? ORDER BY i.activity_id,i.rep
     """, bounds):
-        efforts[row["activity_id"]].append(dict(row))
+        point = dict(row)
+        point["temperature_label"] = _temperature_label(point.pop("environment"), point.pop("temperature"))
+        efforts[row["activity_id"]].append(point)
     sessions = []
     for row in db.execute("""
-        SELECT a.activity_id,a.local_date AS day,a.environment,a.feel_raw,a.rpe_raw,
+        SELECT a.activity_id,a.local_date AS day,a.start_utc,a.timezone,a.title,
+               a.environment,a.feel_raw,a.rpe_raw,
                w.family,w.incline_pct,w.reported_recovery_s,w.typical_recovery_s,w.flags,
                f.basis,f.work_length
         FROM activities a JOIN workouts w USING(activity_id) JOIN workout_families f USING(family)
         WHERE a.local_date BETWEEN ? AND ? AND w.status IN ('verified','inferred')
-        ORDER BY a.start_utc
+        ORDER BY a.start_utc, a.activity_id
     """, bounds):
-        sessions.append(dict(row, points=efforts[row["activity_id"]]))
+        session = dict(row)
+        start = datetime.fromisoformat(session.pop("start_utc"))
+        zone_name = session.pop("timezone")
+        try:
+            zone = ZoneInfo(zone_name) if zone_name else settings.timezone
+        except (ValueError, ZoneInfoNotFoundError):
+            zone = settings.timezone
+        if start.tzinfo is None:
+            start = start.replace(tzinfo=timezone.utc)
+        sessions.append(dict(session, local_time=start.astimezone(zone).strftime("%H:%M"),
+                             points=efforts[row["activity_id"]]))
     return sessions
 
 
@@ -386,8 +404,6 @@ def _reported_pace(environment, pace):
 
 def trace(db, aid):
     """Elapsed FIT samples and rep boundaries only. No interpolation or averaging."""
-    from datetime import datetime
-
     activity = db.execute("SELECT start_utc,environment FROM activities WHERE activity_id=?", (aid,)).fetchone()
     if not activity:
         return None
@@ -526,8 +542,6 @@ def lap_comparison(db, aid):
 
 def session(db, aid):
     """Full elapsed FIT timeline. Do not include coordinates or raw fields."""
-    from datetime import datetime
-
     activity = db.execute("""
         SELECT a.start_utc,a.environment,a.elapsed_s,a.timer_s,a.description,a.rpe_raw,a.feel_raw,c.assumed
         FROM activities a LEFT JOIN zone_coverage c USING(activity_id) WHERE a.activity_id=?

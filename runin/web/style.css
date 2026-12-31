@@ -307,3 +307,86 @@ body{max-width:1060px;margin:24px auto;padding:0 14px;background:light-dark(#f9f
 #runin .trend-date-cursor{pointer-events:none}
 
 #runin .drift-trend-plot h4{margin:12px 0 0;font-size:inherit}
+
+#runin .lactate-chart svg{max-width:640px;margin:0 auto}
+#runin .lactate-chart text{fill:var(--ink);font-size:11px}
+#runin .lactate-gridline{stroke:var(--line)}
+#runin .lactate-pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 14px}
+#runin .lactate-readings{margin:14px 0;padding:14px;background:var(--paper);border:1px solid var(--line);border-radius:12px;overflow:auto}
+#runin .lactate-table table{width:100%;border-collapse:collapse;margin-top:8px}
+#runin .lactate-table :is(th,td){padding:4px 6px;text-align:right;border-bottom:1px solid var(--line)}
+#runin .lactate-table{overflow:auto}
+#runin .lactate-table :is(th,td){white-space:nowrap}
+#runin .lactate-table th{vertical-align:top}
+#runin .lactate-table td:nth-child(2){min-width:12ch;max-width:28ch;white-space:normal;overflow-wrap:anywhere}
+#runin .lactate-table .lactate-unit{display:block;font-size:10px;font-weight:400;line-height:1.2}
+#runin .lactate-readings tr>:nth-child(-n+2){text-align:left}
+#runin .lactate-latest .run-description{overflow-wrap:anywhere}
+#runin .lactate-bubbles{display:flex;flex-wrap:wrap;gap:12px;list-style:none;padding:0;margin:16px 0 0}
+#runin .lactate-bubbles li{min-width:min(100%,185px);padding:12px 16px;background:var(--bg);border:1px solid var(--line);border-radius:20px}
+#runin .lactate-bubbles big{color:var(--sea);font-size:20px}
+#runin .lactate-bubbles dl{margin:8px 0 0;font-size:13px}
+#runin .lactate-bubbles dl div{display:flex;justify-content:space-between;gap:12px}
+#runin .lactate-bubbles dd{margin:0}
+#runin .lactate-table th button{padding:0 2px;font-weight:inherit;text-align:right}
+#runin .lactate-table th button:hover,#runin .lactate-table th[aria-sort] button{background:var(--bg);color:var(--sea)}
+#runin .lactate-table tbody tr{background-color:color-mix(in srgb,var(--session-color) 10%,transparent)}
+#runin .lactate-table tbody td:first-child{border-inline-start:4px solid var(--session-color)}
+#runin .lactate-table .lactate-session-start td{border-top:2px solid var(--line)}
+#runin .lactate-pace-bands{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+#runin .lactate-pace-bands button{padding:5px 9px;border:1px solid var(--line);font-size:12px}
+#runin .lactate-pace-bands button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+#runin .lactate-pace-bands button[aria-pressed=false]{opacity:.65;text-decoration:line-through}
+#runin .lactate-pace-bands .swatch{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:3px}
+#runin .lactate-temperatures>span{font-size:12px;font-weight:600;margin-inline-end:4px}
+
+#runin .lactate-timeline{
+  display:grid;
+  grid-template-columns:minmax(0,1fr) max-content;
+  grid-template-areas:"heading heading" "pace temperature" "plot temperature";
+  align-items:start;
+  gap:10px 18px;
+}
+#runin .lactate-timeline .lactate-chart-heading{grid-area:heading}
+#runin .lactate-timeline .lactate-pace-bands{margin-top:0}
+#runin .lactate-timeline .lactate-pace-bands:not(.lactate-temperatures){grid-area:pace}
+#runin .lactate-timeline svg{grid-area:plot;max-width:none;margin:0}
+#runin .lactate-timeline .lactate-temperatures{
+  grid-area:temperature;
+  flex-direction:column;
+  align-items:stretch;
+  min-width:118px;
+  padding-inline-start:14px;
+  border-inline-start:1px solid var(--line);
+}
+#runin .lactate-timeline .lactate-temperatures:empty{display:none}
+#runin .lactate-temperatures button{text-align:left}
+@media(max-width:560px){
+  #runin .lactate-timeline{
+    grid-template-columns:minmax(0,1fr);
+    grid-template-areas:"heading" "pace" "plot" "temperature";
+  }
+  #runin .lactate-timeline .lactate-temperatures{
+    flex-direction:row;
+    align-items:center;
+    padding:10px 0 0;
+    border-inline-start:0;
+    border-top:1px solid var(--line);
+  }
+}
+#runin .lactate-chart .lactate-highlighted{r:7px;stroke:var(--ink);stroke-width:2px;opacity:1}
+#runin .lactate-chart{container-type:inline-size}
+#runin .lactate-y-minor{display:none}
+@container (min-width:350px){
+  #runin .lactate-y-minor{display:inline}
+}
+#runin .lactate-y-half{stroke-dasharray:1 3;stroke-linecap:round}
+#runin .lactate-timeline .lactate-x-tick text{font-size:9px}
+#runin .lactate-pace-cutoff{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 10px;margin-top:8px;font-size:12px}
+#runin .lactate-pace-cutoff label{font-weight:600}
+#runin .lactate-pace-cutoff input{width:100%;margin:0}
+#runin .lactate-pace-cutoff button{padding:3px 6px}
+#runin .lactate-pace-cutoff button:disabled{opacity:.55;cursor:default}
+#runin .lactate-scatter-limits{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:0 14px}
+#runin .lactate-fit-line{stroke-width:2px;stroke-dasharray:5 3;pointer-events:none}
+#runin [data-lactate-fit]{stroke:transparent;stroke-width:12px;pointer-events:stroke;cursor:crosshair}

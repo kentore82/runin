@@ -16,6 +16,10 @@ The processor stores native cadence separately from the comparison cadence, whic
 
 Use [synthetic boundary tests](../tests/test_workouts.py) for regression testing. For a private comparison with a personal protocol, keep any original files and expected measurements under the ignored `private/` directory.
 
+## Lactate trends
+
+The tab uses linked readings from verified or inferred workouts in `/api/form`. One dot represents one measured rep. Lactate is in mmol/L. Charts label whole mmol/L values from 1 through 4, extending to the next whole value to contain readings outside that range. Unlabeled dotted gridlines mark half units. Unlabeled 0.2 mmol/L marks appear when space allows. Effective pace is stored in seconds per kilometre, and mean rep HR is in bpm using the [interval window](#work-interval-calculations). Effective pace uses reported treadmill pace and recorded outdoor pace. Scatter plot trend curves fit a line to the natural log of the positive, visible lactate readings and exponentiate the result. A fit needs at least two distinct x values and spans only their observed range. All three charts exclude treadmill workouts with a stored incline above 0%. The timeline and pace scatter chart require effective pace. The heart-rate scatter chart requires mean rep HR. The latest workout bubbles and readings table use recorded rep pace when effective pace is missing. Max HR uses the whole rep. Missing pace or heart rate appears as a dash. The readings table uses the Intervals [watch temperature categories](#watch-temperature) for each rep and leaves missing categories blank.
+
 ## Watch temperature
 
 Sessions and Long runs classify the unrounded arithmetic mean of all available watch temperature samples, including warm-up and cooldown. Zero is a valid reading. Intervals applies the same thresholds to the recorded average of each lap. The watch reading can differ from ambient temperature.

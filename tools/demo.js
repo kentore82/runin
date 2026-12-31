@@ -33,7 +33,7 @@ const demoFetch = (()=>{
     const title=race?name:long?place+' · Sunday long run':reps?'6×6 min · '+(treadmill?'Threshold':'Park repeats'):
       treadmill?'Easy aerobic · 1% incline':place+' · Easy miles';
     const description=race?'Steady start and a strong finish.':long?'Easy first half, picking up the pace on the way back.':
-      reps?'Six controlled efforts with one minute of jogging between reps.':'Comfortable effort throughout.';
+      reps?'Controlled efforts with one minute of jogging between reps.':'Comfortable effort throughout.';
     const avg_hr=race?166:reps?149:long?137:128;
     const fractions=race?[.02,.07,.29,.55,.07]:reps?[.2,.18,.5,.12,0]:[.62,.33,.05,0,0];
     const zones=Object.fromEntries(fractions.map((v,j)=>['I'+(j+1),v*timer_s]));
@@ -90,7 +90,8 @@ const demoFetch = (()=>{
       const duration=r.reps?360:speed*Math.min(1,r.distance_m/1000-j);
       const hr=r.reps?151+j*2+r.id%4:r.avg_hr+3*sin(j);
       return {lap:j+1,duration,pace:speed,km:duration/speed,hr,max_hr:round(hr+5),cad:176+j%6,
-        lactate:r.reps&&j%3===2?1.4+j*.32:null,reported:r.reps&&treadmill,temperature_label:r.temperature_label};
+        lactate:r.reps&&j%3===2?1.4+j*.32:null,reported:r.reps&&treadmill,
+        temperature_label:r.reps&&treadmill?['Moderate','Warm','Warm','Very warm'][(r.id+j)%4]:r.temperature_label};
     });
     if(kind==='laps')return {...r,points,aligned:r.reps};
     const reported=treadmill&&r.reps?points.map((p,j)=>{
@@ -170,6 +171,25 @@ const demoFetch = (()=>{
       case '/api/health':return health.filter(within);
       case '/api/training':return weeks(start,end);
       case '/api/training/years':return years;
+      case '/api/form':return runs.filter(r=>within(r)&&r.reps).flatMap(r=>{
+        const week=Math.floor((r.id+1)/7);
+        if(week%3!==0)return [];
+        const family=week%4===0?'480s/60':'360s/60';
+        const work_length=week%4===0?480:360;
+        const points=recording(r,'laps').points.slice(0,work_length===480?4:6).map((p,j)=>({
+          rep:j+1,duration_s:work_length,recorded_pace_s_km:p.pace,
+          max_hr:week%13===0?null:p.max_hr,temperature_label:p.temperature_label,
+          pace:week%11===0?null:p.pace+8-0.12*week+3*cos(week),
+          hr:week%13===0?null:p.hr-0.04*week+2*sin(week),
+          lactate:j===2||(j===5&&week%5!==0)
+            ? Math.round((2.55+j*.17-.009*week+.25*sin(week*.85+r.id%4))*10)/10 : null
+        }));
+        const incline_pct=r.environment==='treadmill'?(week%5===0?1:0):null;
+        const title='Intervals - '+(work_length===480?r.title.replace('6×6 min','4×8 min'):r.title)+
+          (incline_pct>0?' · 1% incline':'');
+        return [{activity_id:r.id,day:r.day,local_time:r.environment==='treadmill'?'07:15':'17:40',
+          title,environment:r.environment,incline_pct,family,basis:'s',work_length,points}];
+      }).reverse();
       case '/api/workouts':return runs.filter(within);
       case '/api/long-runs/drift':return runs.filter(r=>within(r)&&r.environment!=='treadmill'&&r.distance_m>18000&&!r.reps).map(r=>{
         const sections=driftSections(r);

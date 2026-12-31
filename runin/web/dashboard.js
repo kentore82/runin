@@ -1,6 +1,6 @@
 'use strict';
 const main = document.querySelector('main');
-const tabs = ['Training','Intervals','Sessions','Long runs','Races','Health'];
+const tabs = ['Training','Intervals','Lactate','Sessions','Long runs','Races','Health'];
 const ranges = {'1M':1,'3M':3,'5M':5,'1Y':12,'All time':null};
 const day = 86400000;
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;')
@@ -39,7 +39,7 @@ const metrics=[
 ];
 const format=(m,v)=>v==null?'—':metrics[m][2](v);
 const comparisons={Intervals:renderForm,Sessions:renderSessions}
-let page=location.hash==='#races'?'Races':location.hash==='#long-runs'?'Long runs':location.hash==='#sessions'?'Sessions':['#form','#intervals'].includes(location.hash)?'Intervals':'Training',range='All time',unit='Time';
+let page=location.hash==='#lactate'?'Lactate':location.hash==='#races'?'Races':location.hash==='#long-runs'?'Long runs':location.hash==='#sessions'?'Sessions':['#form','#intervals'].includes(location.hash)?'Intervals':'Training',range='All time',unit='Time';
 let data=[],index=0,request=0,start,end;
 const tip=document.createElement('div');
 tip.id='tooltip';
@@ -697,6 +697,7 @@ function render(){
   if(page==='Training'){main.innerHTML=training();fitWeeklyAxes();}
   if(comparisons[page])comparisons[page](data);
   if(page==='Long runs')longRuns();
+  if(page==='Lactate')renderLactate(data);
   if(page==='Races'){
     main.innerHTML=races();
     for(const entry of main.querySelectorAll('[data-race]')){
@@ -742,7 +743,7 @@ async function load(){
     if(start<c.history_start)start=c.history_start;
     const recentStart=iso(Date.parse(end)-7*day);
     const [rows,bests,annual,recent]=await Promise.all([
-      get('/api/'+(comparisons[page]?'workouts':page.toLowerCase().replace(' ','-'))+'?start='+start+'&end='+end),
+      get('/api/'+(comparisons[page]?'workouts':page==='Lactate'?'form':page.toLowerCase().replace(' ','-'))+'?start='+start+'&end='+end),
       page==='Races'?get('/api/races/bests'):null,
       page==='Training'?get('/api/training/years'):null,
       page==='Training'?get('/api/health?start='+(recentStart<c.history_start?c.history_start:recentStart)+'&end='+end):null
@@ -781,13 +782,16 @@ document.addEventListener('click',e=>{
   }
   if(d.official){officialOnly=!officialOnly;render();}
   if(d.unit){unit=d.unit;render();}
-  if(d.surface)comparisons[page](data,d.surface);
+  if(d.surface&&page==='Lactate'){
+    renderLactate(data,d.surface);
+    main.querySelector('[data-surface][aria-pressed="true"]').focus();
+  }else if(d.surface&&comparisons[page])comparisons[page](data,d.surface);
 });
 main.onchange=e=>{
   if(e.target.id==='week')pick(Number(e.target.value));
 };
 main.oninput=e=>{
-  if(!comparisons[page]&&e.target.type==='range'){
+  if((page==='Training'||page==='Health')&&e.target.type==='range'){
     const input=e.target;
     index=Number(input.value);
     // Keep the original slider mounted during drag.
@@ -801,9 +805,11 @@ main.oninput=e=>{
   }
 };
 main.onpointermove=e=>{
+  const fit=e.target.closest('[data-lactate-fit]');
   const marker=e.target.closest('[data-tip]');
   const svg=e.target.closest('[data-trend]');
-  if(marker)tooltip(e,marker.dataset.tip);
+  if(fit)showLactateFit(e,fit);
+  else if(marker)tooltip(e,marker.dataset.tip);
   else if(svg){
     const w=data[chartIndex(svg,e)],m=Number(svg.dataset.trend);
     const prefix=m<2?'Week '+weekInfo(w).week+' · '+seasons[weekInfo(w).season][0]+' · ':'';

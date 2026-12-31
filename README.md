@@ -14,6 +14,7 @@ To use the demo offline, choose **Download raw file** on GitHub and open the HTM
 | --- | --- |
 | Training | Check today’s resting heart rate, HRV and sleep score. Compare annual totals and weekly time in zones. |
 | Intervals | Compare up to eight workouts rep by rep. Explore pace, heart rate and lactate on a linked scatter plot. |
+| Lactate | Explore linked rep readings over time and compare them with pace and heart rate. See the [Lactate guide](docs/dashboard.md#lactate). |
 | Sessions | Overlay up to four full recordings. Align the first rep to compare efforts after different warm-ups. |
 | Long runs | Compare heart rate drift at similar paces and temperatures. Explore each run on linked maps and charts. |
 | Races | Find official personal bests, compare 5 km splits and review climbs and descents. |
@@ -232,7 +233,7 @@ The rep table shows linked lactate in mmol/L. Missing or disputed readings stay 
 
 The finder includes every imported run, regardless of title, classification or sample availability. Recognized sessions show only work reps. Unparsed sessions omit marked rests and laps of at most 180 seconds lasting at most 60% as long and running at most 85% as fast as each adjacent lap. Other rests may remain. The cursor uses the same consecutive rep numbers as the graphs. Missing lap readings break the lines. Treadmill work reps use reported pace where available (marked with an asterisk), otherwise pace is lap timer time divided by lap distance, falling back to Garmin average lap speed. Each Y-axis automatically fits the selected lap values with a small margin. Missing readings are ignored and faster paces appear higher.
 
-The list endpoint accepts inclusive start and end dates. The Intervals charts read `/api/workouts/{activity_id}/laps`. The legacy trace endpoint takes only the activity ID. It returns elapsed seconds, HR, pace in seconds/km, cadence, cumulative metres, signed rep number (negative for recovery), and a reported-pace flag. The previous `/api/form` interval projection remains available for compatibility.
+The list endpoint accepts inclusive start and end dates. The Intervals charts read `/api/workouts/{activity_id}/laps`. The legacy trace endpoint takes only the activity ID. It returns elapsed seconds, HR, pace in seconds/km, cadence, cumulative metres, signed rep number (negative for recovery), and a reported-pace flag. The Lactate tab uses the `/api/form` interval projection.
 
 ## Sessions comparison
 

@@ -12,6 +12,7 @@ Runin is a single-user running dashboard. Start with the [setup guide](../README
 
 Check [open GitHub issues](https://github.com/kentore82/runin/issues) for current work and [milestones](progress.md) for shipped features. Follow the [repository checklist](../AGENTS.md#before-committing-or-pushing) before committing or pushing.
 
+- The Lactate tab uses `/api/form` for rep metrics and the workout laps endpoint for the latest session description. Start with [lactate.js](../runin/web/lactate.js) and the [Lactate calculation rules](reference.md#lactate-trends).
 - For long-run trends, start with `_drift_sections` and `long_run_drift_trend` in [dashboard.py](../runin/dashboard.py). Compare `/api/long-runs/drift` with `/api/long-runs/{activity_id}` for the same workout. Check [coverage rules](reference.md#heart-rate-drift) before treating a missing trend point as a bug.
 - When changing the time filter, check month ends, leap years and the configured history start. Confirm that the selected range survives tab changes and that annual totals and race PBs retain their own scope.
 - For changes to the [published demo](https://kentore82.github.io/runin/), verify the [Pages workflow](../.github/workflows/pages.yml) and check the changed interaction using the fictional data.
