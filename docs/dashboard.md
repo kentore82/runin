@@ -12,6 +12,10 @@ Open the [local dashboard](http://localhost:8080/) or download the [standalone d
 | Races | Filter official results, inspect personal bests and trace the course against the elevation profile. |
 | Health | Change the time range to inspect daily readings or longer-term averages. |
 
+## Heart rate zones
+
+Training and Sessions show I1–I5. Unclassified time and distance still count toward workout totals. The weekly bar leaves that share blank, so the displayed percentages can add up to less than 100%.
+
 ## Date ranges
 
 The shared filter offers 1M, 3M, 5M, 1Y and All time (default). Each rolling period includes today and starts the day after the corresponding date in the earlier month. If that date does not exist, the period starts on the first of the following month. Today's readings, all-time personal bests and annual totals keep their own time spans. See the [README](../README.md) for detailed controls and [calculation rules](reference.md).

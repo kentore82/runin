@@ -4,7 +4,6 @@ const renderSessions=(()=>{
  const signedClock=t=>(t<0?'−':'')+clock(Math.abs(t))
  const paceLimit=5*60+30,hrFloor=90
  const cadenceTicks=[200,190,180,170,160,150]
- const zones=['I1','I2','I3','I4','I5','Unknown']
  const charts=[
   ['pace','Pace','min/km · Faster at the top',v=>clock(v)],
   ['hr','Heart rate','bpm',v=>fixed(v)],
@@ -46,9 +45,10 @@ const renderSessions=(()=>{
    return
   }
   if(!current())return
+  const zones=Object.keys(zoneColors)
   panel.querySelectorAll('[data-remove]').forEach((b,i)=>{
    const s=picked[i]
-   const note=!s.points.length?'No recorded samples':!Object.keys(s.zones).length?'No zone data':''
+   const note=!s.points.length?'No recorded samples':!zones.some(zone=>s.zones[zone]>0)?'No zone data':''
    if(note)b.insertAdjacentHTML('beforeend',` <small>${note}</small>`)
   })
   panel.insertAdjacentHTML('beforeend',workoutDetails(picked,inks,zones))

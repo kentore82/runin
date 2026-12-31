@@ -179,17 +179,18 @@ function history(list) {
     <div class="range"><span>${date(data[0].start,true)}</span><span>${date(data.at(-1).end,true)}</span></div>
     </div><label class="chart-controls">Inspect period<input type="range" min="0" max="${data.length-1}" value="${index}" aria-valuetext="${span(data[index])}"></label></section>`;
 }
-const zoneColors={I1:'#358e83',I2:'#548dcc',I3:'#c99b34',I4:'#dd7841',I5:'#bb5377',Unknown:'#829195'};
+const zoneColors={I1:'#358e83',I2:'#548dcc',I3:'#c99b34',I4:'#dd7841',I5:'#bb5377'};
 function zones(w){
   const byTime=unit==='Time';
+  const total=byTime?w.timer_s:w.distance_m;
   const entries=Object.entries(zoneColors).map(([name,color])=>{
     const z=w.zones[name];
     if(!z)return null;
     const amount=byTime?z.duration_s:z.distance_m;
     return {name,color,amount,value:byTime?clock(amount):fixed(amount/1000,2,' km'),pct:byTime?z.time_pct:z.distance_pct};
-  }).filter(z=>z&&(z.name!=='Unknown'||z.amount>0));
+  }).filter(Boolean);
   return `<section><div class="row"><h3>Intensity zones</h3><div>${['Time','km'].map(u=>button('unit',u,unit===u)).join('')}</div></div>
-    ${entries.length?`<div class="bar">${entries.filter(z=>z.amount).map(z=>`<span title="${z.name} · ${z.value}" style="background:${z.color};flex:${z.amount}"></span>`).join('')}</div>
+    ${entries.some(z=>z.amount>0)?`<div class="bar">${entries.filter(z=>z.amount).map(z=>`<span title="${z.name} · ${z.value}" style="background:${z.color};flex:${total?z.amount/total:z.amount}"></span>`).join('')}</div>
     <div class="grid zones">${entries.map(z=>`<div><span class="swatch" style="background:${z.color}"></span><b>${z.name}</b> <small>${fixed(z.pct,1,'%')}</small><big>${z.value}</big></div>`).join('')}</div>`:empty('No zone data for this week.')}
     ${w.unallocated_m||w.overcount_m||w.zoned_runs<w.activities||w.missing_distances?`<p class="rust">${w.zoned_runs} of ${w.activities} runs zoned · ${fixed(w.unallocated_m,1)} m unallocated · ${fixed(w.overcount_m,1)} m overcount · ${w.missing_distances} distances missing</p>`:''}</section>`;
 }
@@ -236,7 +237,7 @@ let years=[];
 const annualTime=seconds=>seconds==null?'—':Math.round(seconds/3600);
 function annualComparison(){
   if(!years.length)return '';
-  const annualZones=Object.keys(zoneColors).filter(zone=>zone!=='Unknown');
+  const annualZones=Object.keys(zoneColors);
   return `<section class="annual">
     <div class="row"><h3>Year by year</h3><small>All imported runs · Time in hours</small></div>
     <div class="detail"><table aria-label="Annual running totals">

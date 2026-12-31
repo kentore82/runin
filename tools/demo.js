@@ -37,6 +37,12 @@ const demoFetch = (()=>{
     const avg_hr=race?166:reps?149:long?137:128;
     const fractions=race?[.02,.07,.29,.55,.07]:reps?[.2,.18,.5,.12,0]:[.62,.33,.05,0,0];
     const zones=Object.fromEntries(fractions.map((v,j)=>['I'+(j+1),v*timer_s]));
+    // Include one partially classified and one unclassified session.
+    if(i===count-4||i===count-1){
+      const missing=i===count-1?1:0.25;
+      for(const zone of Object.keys(zones))zones[zone]*=1-missing;
+      zones.Unknown=timer_s*missing;
+    }
     const run={id:i+1,activity_id:i+1,processing_id:1,day:date(i),title,description,place: treadmill?null:place,
       environment:treadmill?'treadmill':'outdoors',distance_m,timer_s,elapsed_s:timer_s,pace,avg_hr,
       max_hr:avg_hr+12,avg_cadence_spm:176,feel_raw:i%3?75:100,rpe_raw:race?90:reps?70:40,
@@ -54,6 +60,7 @@ const demoFetch = (()=>{
   function totals(list){
     const sum=f=>list.reduce((n,r)=>n+f(r),0);
     const zones=Object.fromEntries(series(5,i=>['I'+(i+1),sum(r=>r.zones['I'+(i+1)])]));
+    zones.Unknown=sum(r=>r.zones.Unknown??0);
     return {zones,distance_m:sum(r=>r.distance_m),timer_s:sum(r=>r.timer_s),activities:list.length};
   }
   const years=[2026,2025].map(year=>{
