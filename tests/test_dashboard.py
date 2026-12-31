@@ -28,12 +28,25 @@ class DashboardTest(unittest.TestCase):
         self.bounds = ('2026-12-10','2026-12-10')
 
     def test_form_preserves_repetitions_and_omits_disputed_lactate(self):
-        self.db.executemany("""INSERT INTO workout_intervals(activity_id,rep,effective_pace_s_km)
-                            VALUES(1,?,235)""", [(1,), (2,)])
+        self.db.execute("UPDATE activities SET title='6×6 min', timezone='Europe/Oslo' WHERE activity_id=1")
+        self.db.executemany("""INSERT INTO workout_intervals(
+                            activity_id,rep,effective_pace_s_km,recorded_pace_s_km,mean_hr,max_hr)
+                            VALUES(1,?,235,237,154,163)""", [(1,), (2,)])
         self.db.executemany("""INSERT INTO lactate_measurements(activity_id,rep,mmol_l,status)
                             VALUES(1,?,?,?)""", [(1,1.4,'linked'), (2,1.5,'conflict'), (2,1.6,'conflict')])
         item, = dashboard.form(self.db,self.bounds)
         self.assertNotIn("description",item)
+        self.assertEqual(item["title"], "6×6 min")
+        self.assertEqual(item["local_time"], "11:00")
+        point = item["points"][0]
+        self.assertEqual((point["pace"],point["recorded_pace_s_km"],point["hr"],point["max_hr"]),
+                         (235,237,154,163))
+        self.assertIsNone(point["temperature_label"])
+        self.db.execute("""INSERT INTO activity_laps(activity_id,lap_number,start_utc,fields_json)
+                           VALUES(1,1,'t','{"avg_temperature":20}')""")
+        self.db.execute("UPDATE workout_intervals SET lap_number=1 WHERE activity_id=1 AND rep=1")
+        item, = dashboard.form(self.db,self.bounds)
+        self.assertEqual(item["points"][0]["temperature_label"], "Warm")
         self.assertEqual([p["lactate"] for p in item["points"]],[1.4,None])
         self.db.execute("UPDATE workouts SET status='ambiguous'")
         self.assertFalse(dashboard.form(self.db,self.bounds))
